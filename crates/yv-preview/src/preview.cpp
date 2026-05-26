@@ -1,0 +1,2 @@
+#include "yv/preview.hpp"
+namespace yv::preview { std::atomic<bool> is_enabled{false}; void enable(){is_enabled.store(true);} void disable(){is_enabled.store(false);} bool enabled(){return is_enabled.load();} }

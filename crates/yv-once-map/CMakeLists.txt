@@ -1,0 +1,2 @@
+add_library(yv_once_map INTERFACE)
+target_include_directories(yv_once_map INTERFACE include)

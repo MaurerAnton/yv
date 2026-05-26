@@ -1,0 +1,4 @@
+add_library(yv_dispatch STATIC src/dispatch.cpp)
+target_include_directories(yv_dispatch PUBLIC include)
+target_link_libraries(yv_dispatch PUBLIC yv_distribution_types)
+set_target_properties(yv_dispatch PROPERTIES CXX_STANDARD 20)

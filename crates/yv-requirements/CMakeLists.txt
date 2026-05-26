@@ -1,0 +1,4 @@
+add_library(yv_requirements STATIC src/requirements.cpp)
+target_include_directories(yv_requirements PUBLIC include)
+target_link_libraries(yv_requirements PUBLIC yv_pep508 yv_normalize)
+set_target_properties(yv_requirements PROPERTIES CXX_STANDARD 20)

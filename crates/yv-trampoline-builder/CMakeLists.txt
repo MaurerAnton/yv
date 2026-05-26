@@ -1,0 +1,3 @@
+add_library(yv_trampoline_builder STATIC src/trampoline_builder.cpp)
+target_include_directories(yv_trampoline_builder PUBLIC include)
+set_target_properties(yv_trampoline_builder PROPERTIES CXX_STANDARD 20)

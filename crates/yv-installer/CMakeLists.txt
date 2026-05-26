@@ -1,0 +1,4 @@
+add_library(yv_installer STATIC src/installer.cpp)
+target_include_directories(yv_installer PUBLIC include)
+target_link_libraries(yv_installer PUBLIC yv_distribution_types yv_pep440)
+set_target_properties(yv_installer PROPERTIES CXX_STANDARD 20)
