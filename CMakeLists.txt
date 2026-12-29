@@ -169,6 +169,15 @@ add_subdirectory(crates/yv-install-operations)
 add_subdirectory(crates/yv-lock-operations)
 add_subdirectory(crates/yv-environment-operations)
 
+# Уровень 8: командные крейты (Wave 6B)
+add_subdirectory(crates/yv-workspace-commands)
+add_subdirectory(crates/yv-publish-commands)
+add_subdirectory(crates/yv-build-commands)
+add_subdirectory(crates/yv-python-commands)
+add_subdirectory(crates/yv-tool-commands)
+add_subdirectory(crates/yv-pip-commands)
+add_subdirectory(crates/yv-project-commands)
+
 # ---- Основной исполняемый файл YV ----
 add_subdirectory(crates/yv)
 

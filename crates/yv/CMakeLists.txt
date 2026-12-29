@@ -1,73 +1,32 @@
 add_executable(yv
     src/main.cpp
-    src/commands/pip/install.cpp
-    src/commands/pip/uninstall.cpp
-    src/commands/pip/list.cpp
-    src/commands/pip/show.cpp
-    src/commands/pip/freeze.cpp
-    src/commands/pip/check.cpp
-    src/commands/pip/compile.cpp
-    src/commands/pip/sync.cpp
-    src/commands/pip/tree.cpp
-    src/commands/pip/latest.cpp
-    src/commands/project/init.cpp
-    src/commands/project/add.cpp
-    src/commands/project/remove.cpp
-    src/commands/project/sync.cpp
-    src/commands/project/lock.cpp
-    src/commands/project/run.cpp
-    src/commands/project/tree.cpp
-    src/commands/project/export.cpp
-    src/commands/project/audit.cpp
-    src/commands/project/format.cpp
-    src/commands/tool/install.cpp
-    src/commands/tool/run.cpp
-    src/commands/tool/list.cpp
-    src/commands/tool/uninstall.cpp
-    src/commands/tool/upgrade.cpp
-    src/commands/tool/dir.cpp
-    src/commands/python/install.cpp
-    src/commands/python/list.cpp
-    src/commands/python/find.cpp
-    src/commands/python/pin.cpp
-    src/commands/python/dir.cpp
-    src/commands/python/uninstall.cpp
-    src/commands/venv/venv.cpp
-    src/commands/publish/publish.cpp
-    src/commands/cache/clean.cpp
-    src/commands/cache/dir.cpp
-    src/commands/cache/prune.cpp
-    src/commands/self_update.cpp
-    src/commands/auth/login.cpp
-    src/commands/auth/logout.cpp
-    src/commands/auth/token.cpp
-    src/commands/build_backend.cpp
-    src/commands/build_frontend.cpp
-    src/commands/clean.cpp
-    src/commands/help.cpp
-    src/commands/diagnostics.cpp
-    src/commands/version.cpp
+    src/commands/venv.cpp
+    src/commands/cache.cpp
+    src/commands/auth.cpp
+    src/commands/self_and_help.cpp
 )
 
-target_include_directories(yv PRIVATE include)
+target_include_directories(yv PRIVATE include src)
 target_link_libraries(yv PRIVATE
-    CLI11::CLI11
-    spdlog::spdlog
-    yv_pep440
-    yv_pep508
-    yv_resolver
-    yv_fastid
-    yv_small_str
-    yv_errors
-    yv_console
-    yv_warnings
-    yv_redacted
-    yv_toml
-    yv_netrc
+    yv_auth
+    yv_bin_install
+    yv_build_commands
+    yv_cache
+    yv_cli
+    yv_command_support
+    yv_pip_commands
+    yv_project_commands
+    yv_publish_commands
+    yv_python_commands
+    yv_python_discovery
+    yv_python_interpreter
+    yv_tool_commands
+    yv_unix
+    yv_version
     yv_virtualenv
-    yv_python
-    yv_client
-    yv_install_wheel
+    yv_workspace_commands
 )
-set_target_properties(yv PROPERTIES CXX_STANDARD 20)
-set_target_properties(yv PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
+set_target_properties(yv PROPERTIES
+    CXX_STANDARD 20
+    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin
+)

@@ -90,3 +90,10 @@ yv_add_test(ops_lock_audit test_ops_lock_audit.cpp
 yv_add_test(ops_environment test_ops_environment.cpp
     yv_environment_operations yv_lock_operations yv_unix yv_test
 )
+
+# Командные крейты верхнего уровня (Wave 6B)
+yv_add_test(commands_integration test_commands_integration.cpp
+    yv_project_commands yv_pip_commands yv_build_commands yv_publish_commands
+    yv_workspace_commands yv_python_commands yv_tool_commands
+    yv_virtualenv yv_test nlohmann_json::nlohmann_json
+)

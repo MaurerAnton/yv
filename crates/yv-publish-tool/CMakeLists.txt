@@ -1,3 +1,0 @@
-add_library(yv_publish_tool STATIC src/publish_tool.cpp)
-target_include_directories(yv_publish_tool PUBLIC include)
-set_target_properties(yv_publish_tool PROPERTIES CXX_STANDARD 20)

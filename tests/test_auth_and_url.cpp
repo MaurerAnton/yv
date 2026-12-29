@@ -513,17 +513,23 @@ static void test_auth() {
         CHECK(Realm::from_url("https://example.com:80") != Realm::from_url("https://example.com"));
         CHECK(Realm::from_url("https://example.com:1234") != Realm::from_url("https://example.com:5678"));
 
-        auto sub = RealmRef::from_url(yv::DisplaySafeUrl::parse("https://sub.example.com"));
-        auto dom = RealmRef::from_url(yv::DisplaySafeUrl::parse("https://example.com"));
+        auto sub_url = yv::DisplaySafeUrl::parse("https://sub.example.com");
+        auto dom_url = yv::DisplaySafeUrl::parse("https://example.com");
+        auto sub = RealmRef::from_url(sub_url);
+        auto dom = RealmRef::from_url(dom_url);
         CHECK(sub.is_subdomain_of(dom));
         CHECK(!dom.is_subdomain_of(sub));
         CHECK(!dom.is_subdomain_of(dom));
-        auto notsub = RealmRef::from_url(yv::DisplaySafeUrl::parse("https://notexample.com"));
+        auto notsub_url = yv::DisplaySafeUrl::parse("https://notexample.com");
+        auto notsub = RealmRef::from_url(notsub_url);
         CHECK(!notsub.is_subdomain_of(dom));
-        auto deep = RealmRef::from_url(yv::DisplaySafeUrl::parse("https://foo.bar.example.com"));
+        auto deep_url = yv::DisplaySafeUrl::parse("https://foo.bar.example.com");
+        auto deep = RealmRef::from_url(deep_url);
         CHECK(deep.is_subdomain_of(dom));
-        auto sub443 = RealmRef::from_url(yv::DisplaySafeUrl::parse("https://sub.example.com:443"));
-        auto dom443 = RealmRef::from_url(yv::DisplaySafeUrl::parse("https://example.com:443"));
+        auto sub443_url = yv::DisplaySafeUrl::parse("https://sub.example.com:443");
+        auto dom443_url = yv::DisplaySafeUrl::parse("https://example.com:443");
+        auto sub443 = RealmRef::from_url(sub443_url);
+        auto dom443 = RealmRef::from_url(dom443_url);
         CHECK(sub443.is_subdomain_of(dom443));
     }
 
