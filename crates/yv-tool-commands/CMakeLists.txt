@@ -15,6 +15,7 @@ target_link_libraries(yv_tool_commands PUBLIC
     yv_environment_operations
     yv_fs
     yv_install_operations
+    yv_install_wheel
     yv_installer
     yv_normalize
     yv_pep508

@@ -721,9 +721,16 @@ def main() -> int:
 
             # T11: tool install / list / run / uninstall & yvx symlink invocation
             def t11() -> None:
-                run_cmd([yv_bin, "tool", "install", "greeter-tool"], root, base_env)
+                r_inst = run_cmd([yv_bin, "tool", "install", "greeter-tool"], root, base_env)
                 tl = run_cmd([yv_bin, "tool", "list"], root, base_env).stdout
-                assert "greeter-tool" in tl and "greet-cli" in tl, tl
+                if not ("greeter-tool" in tl and "greet-cli" in tl):
+                    receipt_p = tool_dir / "greeter-tool" / "uv-receipt.toml"
+                    receipt_txt = receipt_p.read_text(encoding="utf-8") if receipt_p.exists() else "<missing>"
+                    bin_files = [p.name for p in (tool_dir / "greeter-tool" / "bin").iterdir()] if (tool_dir / "greeter-tool" / "bin").exists() else []
+                    raise AssertionError(
+                        f"tool list mismatch:\nstdout={tl!r}\ninstall_stderr={r_inst.stderr!r}\n"
+                        f"bin_files={bin_files}\nreceipt=\n{receipt_txt}"
+                    )
 
                 exe = tool_bin_dir / "greet-cli"
                 assert exe.exists(), f"missing entrypoint {exe}"

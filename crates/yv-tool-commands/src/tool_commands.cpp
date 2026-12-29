@@ -8,6 +8,7 @@
 #include "yv/dispatch.hpp"
 #include "yv/environment_operations.hpp"
 #include "yv/install_operations.hpp"
+#include "yv/install_wheel.hpp"
 #include "yv/normalize.hpp"
 #include "yv/pep508.hpp"
 #include "yv/python_discovery.hpp"
@@ -126,24 +127,62 @@ bool is_venv_builtin_script(const std::string& filename) {
            filename == "pip" || filename == "pip3" || filename.starts_with("pip3.");
 }
 
-/// Собрать консольные точки входа, появившиеся в каталоге `scripts_dir` окружения.
+/// Собрать точки входа установленного инструмента из `entry_points.txt` целевого пакета
+/// (паритет с `entrypoints_from_package` в апстримном `uv-tool`) с дополнением из `scripts_dir`.
 std::vector<yv::tool::ToolEntrypoint> collect_tool_entrypoints(
-    const fs::path& scripts_dir,
-    const std::string& from_pkg) {
+    const yv::env_ops::PythonEnvironment& env,
+    const yv::PackageName& pkg_name) {
     std::vector<yv::tool::ToolEntrypoint> eps;
+    std::set<std::string> seen;
     std::error_code ec;
-    if (!fs::is_directory(scripts_dir, ec)) return eps;
 
-    for (const auto& entry : fs::directory_iterator(scripts_dir, ec)) {
-        if (!entry.is_regular_file(ec) && !entry.is_symlink(ec)) continue;
-        const std::string name = entry.path().filename().string();
-        if (is_venv_builtin_script(name)) continue;
-        auto perms = entry.status(ec).permissions();
-        const bool is_exec = (perms & (fs::perms::owner_exec | fs::perms::group_exec |
-                                       fs::perms::others_exec)) != fs::perms::none;
-        if (!is_exec) continue;
-        eps.push_back(yv::tool::ToolEntrypoint::create(name, entry.path(), from_pkg));
+    fs::path scripts_dir = env.layout.scheme.scripts;
+    if (scripts_dir.empty()) {
+        scripts_dir = env.root / (env.layout.is_windows() ? "Scripts" : "bin");
     }
+
+    // 1. Читаем entry_points.txt непосредственно у установленного дистрибутива `pkg_name`.
+    auto sp = env.site_packages();
+    for (const auto& dist : sp.get_packages(pkg_name)) {
+        fs::path ep_path = dist.path() / "entry_points.txt";
+        if (!fs::is_regular_file(ep_path, ec)) continue;
+        auto parsed = yv::install::EntryPoints::read(ep_path, env.layout.python_version.second);
+        if (auto* ep = std::get_if<yv::install::EntryPoints>(&parsed)) {
+            for (const auto& [script, is_gui] : ep->iter_all()) {
+                std::string fname = env.layout.is_windows() ? (script.name + ".exe") : script.name;
+                fs::path script_path = scripts_dir / fname;
+                if (!fs::exists(script_path, ec)) {
+                    yv::install::write_script_launcher(
+                        scripts_dir,
+                        script,
+                        env.layout.sys_executable,
+                        env.layout.os_name,
+                        is_gui,
+                        /*relocatable=*/false);
+                }
+                if (seen.insert(script.name).second) {
+                    eps.push_back(yv::tool::ToolEntrypoint::create(
+                        script.name, script_path, pkg_name.as_str()));
+                }
+            }
+        }
+    }
+
+    // 2. Дополняем исполняемыми файлами из `scripts_dir` (например, из `.data/scripts`).
+    if (fs::is_directory(scripts_dir, ec)) {
+        for (const auto& entry : fs::directory_iterator(scripts_dir, ec)) {
+            if (!entry.is_regular_file(ec) && !entry.is_symlink(ec)) continue;
+            const std::string name = entry.path().filename().string();
+            if (is_venv_builtin_script(name) || seen.contains(name)) continue;
+            auto perms = entry.status(ec).permissions();
+            const bool is_exec = (perms & (fs::perms::owner_exec | fs::perms::group_exec |
+                                           fs::perms::others_exec)) != fs::perms::none;
+            if (!is_exec) continue;
+            seen.insert(name);
+            eps.push_back(yv::tool::ToolEntrypoint::create(name, entry.path(), pkg_name.as_str()));
+        }
+    }
+
     std::sort(eps.begin(), eps.end());
     return eps;
 }
@@ -379,7 +418,7 @@ yv::command_support::ExitStatus tool_install(
         resolve_and_install_into_env(
             all_reqs, env, global, cache, args.reinstall || args.upgrade, printer, err);
 
-        auto entrypoints = collect_tool_entrypoints(env.layout.scheme.scripts, pkg_name.as_str());
+        auto entrypoints = collect_tool_entrypoints(env, pkg_name);
         const fs::path bin_dir = tools.bin_dir();
         auto ep_res = tools.install_entrypoints(pkg_name.as_str(), bin_dir, entrypoints, args.force);
         if (!ep_res.conflicts.empty()) {
