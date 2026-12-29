@@ -45,7 +45,7 @@ RunArgs parse_run(const std::vector<std::string>& tokens, GlobalArgs& global,
     app.add_flag("--exact", args.exact, "Perform an exact sync");
 
     parse_with_command_tail(app, tokens, scope, args.command, args.passthrough_args, error);
-    args.no_editable = args.installer.no_editable;
+    args.no_editable = scope.installer.no_editable;
     return args;
 }
 
@@ -179,7 +179,7 @@ SyncArgs parse_sync(const std::vector<std::string>& tokens, GlobalArgs& global,
     app.add_flag("--package", args.package, "Sync a specific package in the workspace");
 
     if (!run_parse(app, tokens, scope, error)) return {};
-    args.no_editable = args.installer.no_editable;
+    args.no_editable = scope.installer.no_editable;
     return args;
 }
 
