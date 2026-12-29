@@ -543,13 +543,13 @@ Pep723Result<void> Pep723Script::update_metadata(
         if (auto it = root.as_table().find("dependencies");
             it != root.as_table().end() && it->second.is_array()) {
             for (const auto& v : it->second.as_array()) {
-                if (v.is_string()) parsed.dependencies.push_back(v.as_string().str);
+                if (v.is_string()) parsed.dependencies.push_back(v.as_string());
             }
         }
         if (auto it = root.as_table().find("requires-python");
             it != root.as_table().end() && it->second.is_string()) {
-            parsed.python_version = it->second.as_string().str;
-            parsed.requires_python = it->second.as_string().str;
+            parsed.python_version = it->second.as_string();
+            parsed.requires_python = it->second.as_string();
         }
     } catch (const std::exception& err) {
         return Pep723Error(

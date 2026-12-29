@@ -45,7 +45,8 @@ inline bool run_parse(CLI::App& app,
                       GlobalScope& scope,
                       std::string& error) {
     try {
-        app.parse(tokens);
+        std::vector<std::string> mutable_tokens = tokens;
+        app.parse(mutable_tokens);
     } catch (const CLI::ParseError& e) {
         error = e.what();
         return false;
@@ -127,7 +128,7 @@ inline bool parse_with_command_tail(CLI::App& app,
         }
         if (tok.starts_with("-") && tok != "-") {
             opt_tokens.push_back(tok);
-            if (!tok.contains('=') && is_value_flag(tok) && i + 1 < tokens.size()) {
+            if (tok.find('=') == std::string::npos && is_value_flag(tok) && i + 1 < tokens.size()) {
                 opt_tokens.push_back(tokens[++i]);
             }
             ++i;

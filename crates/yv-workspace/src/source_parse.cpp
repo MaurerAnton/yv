@@ -17,13 +17,13 @@ std::vector<Source> Source::parse_toml_entry(std::string_view package_name,
         const auto& t = entry.as_table();
         Source src;
         if (auto it = t.find("marker"); it != t.end() && it->second.is_string()) {
-            src.marker = MarkerTree::parse(it->second.as_string().str);
+            src.marker = MarkerTree::parse(it->second.as_string());
         }
         if (auto it = t.find("extra"); it != t.end() && it->second.is_string()) {
-            src.extra = ExtraName::parse(it->second.as_string().str);
+            src.extra = ExtraName::parse(it->second.as_string());
         }
         if (auto it = t.find("group"); it != t.end() && it->second.is_string()) {
-            src.group = GroupName::parse(it->second.as_string().str);
+            src.group = GroupName::parse(it->second.as_string());
         }
 
         if (auto it = t.find("index"); it != t.end()) {
@@ -34,7 +34,7 @@ std::vector<Source> Source::parse_toml_entry(std::string_view package_name,
                                   pkg_name);
             }
             src.kind = Source::Kind::Registry;
-            src.index = it->second.as_string().str;
+            src.index = it->second.as_string();
             return src;
         }
 
@@ -46,24 +46,24 @@ std::vector<Source> Source::parse_toml_entry(std::string_view package_name,
                                   pkg_name);
             }
             src.kind = Source::Kind::Git;
-            src.git = it->second.as_string().str;
+            src.git = it->second.as_string();
             if (auto s = t.find("subdirectory"); s != t.end() && s->second.is_string()) {
-                src.subdirectory = s->second.as_string().str;
+                src.subdirectory = s->second.as_string();
             }
             if (auto p = t.find("path"); p != t.end() && p->second.is_string()) {
-                src.archive_path = p->second.as_string().str;
+                src.archive_path = p->second.as_string();
             }
             int ref_count = 0;
             if (auto r = t.find("rev"); r != t.end() && r->second.is_string()) {
-                src.rev = r->second.as_string().str;
+                src.rev = r->second.as_string();
                 ++ref_count;
             }
             if (auto tg = t.find("tag"); tg != t.end() && tg->second.is_string()) {
-                src.tag = tg->second.as_string().str;
+                src.tag = tg->second.as_string();
                 ++ref_count;
             }
             if (auto br = t.find("branch"); br != t.end() && br->second.is_string()) {
-                src.branch = br->second.as_string().str;
+                src.branch = br->second.as_string();
                 ++ref_count;
             }
             if (ref_count > 1) {
@@ -86,9 +86,9 @@ std::vector<Source> Source::parse_toml_entry(std::string_view package_name,
                                   pkg_name);
             }
             src.kind = Source::Kind::Url;
-            src.url = it->second.as_string().str;
+            src.url = it->second.as_string();
             if (auto s = t.find("subdirectory"); s != t.end() && s->second.is_string()) {
-                src.subdirectory = s->second.as_string().str;
+                src.subdirectory = s->second.as_string();
             }
             return src;
         }
@@ -101,7 +101,7 @@ std::vector<Source> Source::parse_toml_entry(std::string_view package_name,
                                   pkg_name);
             }
             src.kind = Source::Kind::Path;
-            src.path = it->second.as_string().str;
+            src.path = it->second.as_string();
             if (auto e = t.find("editable"); e != t.end() && e->second.is_boolean()) {
                 src.editable = e->second.as_boolean();
             }
@@ -116,7 +116,7 @@ std::vector<Source> Source::parse_toml_entry(std::string_view package_name,
             if (it->second.is_boolean()) {
                 src.workspace = WorkspaceReference::from_bool(it->second.as_boolean());
             } else if (it->second.is_string()) {
-                src.workspace = WorkspaceReference::from_path(it->second.as_string().str);
+                src.workspace = WorkspaceReference::from_path(it->second.as_string());
             } else {
                 throw SourceError(SourceError::Kind::InvalidWorkspaceReference,
                                   "Expected boolean or path string for `workspace` in `tool.uv.sources." +

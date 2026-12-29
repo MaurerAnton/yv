@@ -105,7 +105,7 @@ std::optional<yv::dist::Dist> build_dist_for_package(const Package& pkg) {
                 rbd.wheels.push_back(std::move(rw));
             }
             rbd.best_wheel_index = 0;
-            return Dist(BuiltDist::registry(std::move(rbd), idx));
+            return Dist(BuiltDist::registry(std::move(rbd.wheels)));
         }
         if (pkg.sdist.has_value()) {
             RegistrySourceDist rsd;
@@ -120,8 +120,7 @@ std::optional<yv::dist::Dist> build_dist_for_package(const Package& pkg) {
             sd.inner() = std::move(rsd);
             return Dist(std::move(sd));
         }
-        RegistryBuiltDist empty_rbd;
-        return Dist(BuiltDist::registry(std::move(empty_rbd), idx));
+        return Dist(BuiltDist::registry(std::vector<RegistryBuiltWheel>{}));
     }
 
     if (pkg.source.kind == Source::Kind::Virtual ||

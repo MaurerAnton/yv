@@ -54,7 +54,8 @@ std::variant<BuildSystemSpec, std::string> BuildSystemSpec::parse_pyproject(std:
     spec.build_backend = "setuptools.build_meta:__legacy__";
 
     try {
-        auto tbl = ::toml::parse(std::string(content));
+        ::toml::value doc = ::toml::parse(std::string(content));
+        const auto& tbl = doc.as_table();
         auto it = tbl.find("build-system");
         if (it != tbl.end() && it->second.is_table()) {
             spec.explicit_section = true;
@@ -67,10 +68,10 @@ std::variant<BuildSystemSpec, std::string> BuildSystemSpec::parse_pyproject(std:
                     if (!item.is_string()) {
                         return std::string("Expected string in `build-system.requires`");
                     }
-                    const std::string raw = item.as_string().str;
+                    const std::string raw = item.as_string();
                     spec.requires_raw.push_back(raw);
                     try {
-                        spec.requires.push_back(yv::Requirement::parse(raw));
+                        spec.requires_.push_back(yv::Requirement::parse(raw));
                     } catch (const std::exception&) {
                         return "Invalid PEP 508 requirement in build-system.requires: " + raw;
                     }
@@ -80,13 +81,13 @@ std::variant<BuildSystemSpec, std::string> BuildSystemSpec::parse_pyproject(std:
                 if (!be_it->second.is_string()) {
                     return std::string("Expected string for `build-system.build-backend`");
                 }
-                spec.build_backend = be_it->second.as_string().str;
+                spec.build_backend = be_it->second.as_string();
             }
             if (auto bp_it = bs.find("backend-path"); bp_it != bs.end()) {
                 if (bp_it->second.is_array() && !bp_it->second.as_array().empty()) {
                     const auto& first = bp_it->second.as_array().front();
                     if (first.is_string()) {
-                        spec.backend_path = first.as_string().str;
+                        spec.backend_path = first.as_string();
                     }
                 }
             }
@@ -134,7 +135,7 @@ std::optional<StaticMetadataResult> SourceDistBuilder::try_static_metadata_from_
             if (res.core.name.empty() || res.core.version.empty()) return std::nullopt;
             res.resolution = yv::pypi::ResolutionMetadata::parse_metadata(text);
             res.from_pkg_info = true;
-            res.has_dynamic_deps = res.resolution->dynamic;
+            res.has_dynamic_deps = res.resolution.dynamic;
             return res;
         } catch (...) {
             return std::nullopt;
@@ -144,7 +145,8 @@ std::optional<StaticMetadataResult> SourceDistBuilder::try_static_metadata_from_
     // Разбор pyproject.toml: если поле `dependencies` (или `optional-dependencies`)
     // помечено как dynamic в [project], статический быстрый путь неприменим.
     try {
-        auto tbl = ::toml::parse(std::string(text));
+        ::toml::value doc = ::toml::parse(std::string(text));
+        const auto& tbl = doc.as_table();
         auto proj_it = tbl.find("project");
         if (proj_it == tbl.end() || !proj_it->second.is_table()) {
             return std::nullopt;
@@ -158,7 +160,7 @@ std::optional<StaticMetadataResult> SourceDistBuilder::try_static_metadata_from_
         if (auto dyn_it = proj.find("dynamic"); dyn_it != proj.end() && dyn_it->second.is_array()) {
             for (const auto& item : dyn_it->second.as_array()) {
                 if (item.is_string()) {
-                    const std::string f = item.as_string().str;
+                    const std::string f = item.as_string();
                     if (f == "dependencies" || f == "optional-dependencies") {
                         res.has_dynamic_deps = true;
                         return res;
@@ -171,7 +173,7 @@ std::optional<StaticMetadataResult> SourceDistBuilder::try_static_metadata_from_
         res.core = yv::pypi::CoreMetadata::parse(pymeta.to_core_metadata_string());
         res.resolution = yv::pypi::ResolutionMetadata::from_core_metadata(res.core);
         res.from_pkg_info = false;
-        res.has_dynamic_deps = res.resolution->dynamic;
+        res.has_dynamic_deps = res.resolution.dynamic;
         return res;
     } catch (...) {
         return std::nullopt;

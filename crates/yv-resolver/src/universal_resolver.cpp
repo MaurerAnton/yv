@@ -39,9 +39,9 @@ std::vector<yv::MarkerTree> Resolver::compute_universal_forks(const Manifest& ma
     // Ищем условные корневые требования к одному и тому же пакету с непересекающимися маркерами
     std::map<yv::PackageName, std::vector<yv::MarkerTree>> markers_by_pkg;
     for (const auto& req : manifest.requirements) {
-        yv::MarkerTree m = req.marker.without_extras();
+        yv::MarkerTree m = req.requirement.marker.without_extras();
         if (!m.is_true() && !m.is_false()) {
-            markers_by_pkg[req.name].push_back(m);
+            markers_by_pkg[yv::PackageName::parse(req.name())].push_back(m);
         }
     }
 
@@ -116,18 +116,19 @@ ResolutionGraph Resolver::resolve_single_fork(
     std::map<yv::PackageName, std::set<std::string>> requested_extras_by_pkg;
 
     for (const auto& req : effective_root_reqs) {
-        if (manifest.is_excluded(req.name)) continue;
-        if (!marker_applies(req.marker, active_extras)) continue;
+        const yv::PackageName req_pkg_name = yv::PackageName::parse(req.name());
+        if (manifest.is_excluded(req_pkg_name)) continue;
+        if (!marker_applies(req.requirement.marker, active_extras)) continue;
 
-        yv::VersionRanges range = req.source.is_registry()
-            ? yv::VersionRanges::from_specifiers(req.source.specifier())
+        yv::VersionRanges range = (req.source.is_registry() && req.version_spec().has_value())
+            ? yv::VersionRanges::from_specifiers(*req.version_spec())
             : yv::VersionRanges::full();
 
-        PubGrubPackage pkg = PubGrubPackage::package(req.name);
+        PubGrubPackage pkg = PubGrubPackage::package(req_pkg_name);
         root_deps.emplace_back(pkg, std::move(range));
-        provider.mark_direct(req.name);
-        for (const auto& ex : req.extras) {
-            requested_extras_by_pkg[req.name].insert(ex.as_str());
+        provider.mark_direct(req_pkg_name);
+        for (const auto& ex : req.requirement.extras) {
+            requested_extras_by_pkg[req_pkg_name].insert(ex);
         }
     }
     provider.set_root_dependencies(root_deps);

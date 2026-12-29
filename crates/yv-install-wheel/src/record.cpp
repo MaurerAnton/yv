@@ -461,9 +461,6 @@ bool verify_record(const fs::path& site_packages,
         if (!fs::exists(full, ec)) {
             all_ok = false;
             if (error_messages) {
-                *error_messages = error_messages->empty()
-                    ? ("Missing file listed in RECORD: " + entry.path)
-                    : *error_messages;
                 error_messages->push_back("Missing file listed in RECORD: " + entry.path);
             }
             continue;

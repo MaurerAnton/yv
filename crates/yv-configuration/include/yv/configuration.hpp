@@ -48,7 +48,7 @@ struct Configuration {
     // Strategy
     IndexStrategy index_strategy = IndexStrategy::FirstIndex;
     ResolutionMode resolution = ResolutionMode::Highest;
-    PreReleaseMode prerelease = PreReleaseMode::IfNecessary;
+    PrereleaseMode prerelease = PrereleaseMode::IfNecessary;
     PrereleaseMode prerelease_mode = PrereleaseMode::IfNecessary;
     ForkStrategy fork_strategy = ForkStrategy::Fewest;
 

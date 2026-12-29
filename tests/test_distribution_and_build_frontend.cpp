@@ -58,8 +58,8 @@ void test_build_backend_config() {
     assert(cfg.backend_module() == "hatchling.build");
     assert(cfg.backend_object().empty());
     assert(cfg.requires_raw.size() == 2);
-    assert(cfg.requires.size() == 2);
-    assert(cfg.requires[0].name == "hatchling");
+    assert(cfg.requires_.size() == 2);
+    assert(cfg.requires_[0].name == "hatchling");
     assert(cfg.backend_path.has_value() && *cfg.backend_path == "_build");
     assert(!cfg.is_native_backend());
 

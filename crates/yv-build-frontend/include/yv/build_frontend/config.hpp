@@ -71,7 +71,7 @@ struct BuildBackendConfig {
     std::vector<std::string> requires_raw;
 
     /// Разобранные PEP 508 требования сборки.
-    std::vector<yv::Requirement> requires;
+    std::vector<yv::Requirement> requires_;
 
     /// Спецификация бэкенда сборки (модуль или `модуль:объект`).
     /// По умолчанию `setuptools.build_meta:__legacy__` (PEP 517).

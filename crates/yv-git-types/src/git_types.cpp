@@ -241,7 +241,7 @@ GitUrl::GitUrl(DisplaySafeUrl url,
     repository = url_.to_raw_string();
     subdirectory = std::nullopt;
 
-    if (git_ref_.kind != GitReference::DefaultBranch) {
+    if (git_ref_.kind != GitReference::Kind::DefaultBranch) {
         if (auto s = git_ref_.as_str()) reference = *s;
     }
 
@@ -344,7 +344,7 @@ std::variant<GitUrl, GitUrlParseError> GitUrl::parse(std::string_view input) {
         std::string prefix = path.substr(0, at_pos);
         std::string suffix = path.substr(at_pos + 1);
         std::string decoded_rev = percent_decode_lossy(suffix);
-        ref = GitReference::from_rev(decoded_rev);
+        ref = GitReference::from_rev(std::string_view(decoded_rev));
         url.set_path(prefix);
         path = prefix;
     }

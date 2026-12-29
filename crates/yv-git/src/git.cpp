@@ -614,7 +614,7 @@ GitCheckout GitCheckout::clone_into(const fs::path& into,
     std::error_code ec;
     fs::path ok_marker = into;
     ok_marker.replace_extension(kCheckoutReadyExtension);
-    fs::remove_file(ok_marker, ec);
+    fs::remove(ok_marker, ec);
 
     fs::path dirname = into.parent_path();
     if (!dirname.empty()) {

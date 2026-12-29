@@ -21,7 +21,7 @@ std::string get_str(const toml_table& tbl, std::string_view key) {
     if (!it->second.is_string()) {
         throw LockParseError("Expected string value for key `" + std::string(key) + "`");
     }
-    return it->second.as_string().str;
+    return it->second.as_string();
 }
 
 std::optional<std::string> get_opt_str(const toml_table& tbl, std::string_view key) {
@@ -30,7 +30,7 @@ std::optional<std::string> get_opt_str(const toml_table& tbl, std::string_view k
     if (!it->second.is_string()) {
         throw LockParseError("Expected string value for key `" + std::string(key) + "`");
     }
-    return it->second.as_string().str;
+    return it->second.as_string();
 }
 
 std::optional<std::uint64_t> get_opt_uint(const toml_table& tbl, std::string_view key) {
@@ -54,7 +54,7 @@ std::vector<std::string> get_str_array(const toml_table& tbl, std::string_view k
         if (!elem.is_string()) {
             throw LockParseError("Expected string element in array `" + std::string(key) + "`");
         }
-        out.push_back(elem.as_string().str);
+        out.push_back(elem.as_string());
     }
     return out;
 }
@@ -81,7 +81,7 @@ Source parse_source_table(const toml_table& tbl) {
                                      std::string(entry.key) + "`");
             }
             src.kind = entry.kind;
-            src.value = it->second.as_string().str;
+            src.value = it->second.as_string();
             found = true;
             break;
         }

@@ -14,13 +14,12 @@ dist::Requirement make_req(const std::string& name,
                            const std::string& spec = "",
                            const std::string& marker_str = "",
                            std::vector<std::string> extras = {}) {
-    dist::Requirement r;
-    r.name = PackageName(name);
-    r.source = dist::RequirementSource::registry(
-        spec.empty() ? VersionSpecifiers::empty() : VersionSpecifiers::parse(spec));
-    if (!marker_str.empty()) r.marker = MarkerTree::parse(marker_str);
-    for (const auto& e : extras) r.extras.emplace_back(e);
-    return r;
+    yv::Requirement inner;
+    inner.name = PackageName(name).as_str();
+    if (!spec.empty()) inner.version_spec = VersionSpecifiers::parse(spec);
+    if (!marker_str.empty()) inner.marker = MarkerTree::parse(marker_str);
+    inner.extras = std::move(extras);
+    return dist::Requirement(std::move(inner), dist::RequirementSource::registry());
 }
 
 /// Помощник: создать условную зависимость каталога.

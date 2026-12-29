@@ -22,9 +22,7 @@ std::string RegistrySourceDist::cache_key() const {
 }
 
 std::optional<yv::Version> RegistrySourceDist::parsed_version() const {
-    auto res = yv::Version::parse(version);
-    if (auto* v = std::get_if<yv::Version>(&res)) return *v;
-    return std::nullopt;
+    return yv::Version::try_parse(version);
 }
 
 std::string RegistrySourceDist::to_string() const {
@@ -125,9 +123,7 @@ std::optional<yv::Version> SourceDist::version() const {
             return d.parsed_version();
         } else if constexpr (std::is_same_v<T, PathSourceDist>) {
             if (!d.version.has_value()) return std::nullopt;
-            auto res = yv::Version::parse(*d.version);
-            if (auto* v = std::get_if<yv::Version>(&res)) return *v;
-            return std::nullopt;
+            return yv::Version::try_parse(*d.version);
         } else {
             return d.version;
         }

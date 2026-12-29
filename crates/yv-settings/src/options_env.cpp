@@ -130,7 +130,7 @@ std::optional<std::map<std::string, std::vector<std::string>>> env_config_settin
         std::string pkg = entry.substr(0, colon);
         std::string kv = entry.substr(colon + 1);
         if (!pkg.empty() && !kv.empty()) {
-            (*out)[pkg].push_back(kv);
+            out[pkg].push_back(kv);
         }
     }
     return out;

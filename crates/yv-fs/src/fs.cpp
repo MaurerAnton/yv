@@ -16,6 +16,7 @@
 #include <sys/types.h>
 #include <unistd.h>
 #ifdef __linux__
+#include <linux/fiemap.h>
 #include <linux/fs.h>
 #include <sys/ioctl.h>
 #endif
@@ -1622,8 +1623,8 @@ uint64_t physical_space(const fs::path& path, std::error_code* ec) {
     int fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
     if (fd >= 0) {
         struct {
-            struct fiemap fm;
-            struct fiemap_extent exts[32];
+            struct ::fiemap fm;
+            struct ::fiemap_extent exts[32];
         } req {};
         req.fm.fm_start = 0;
         req.fm.fm_length = ~0ULL;

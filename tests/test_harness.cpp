@@ -49,10 +49,12 @@ static void test_hash_and_base64url() {
     TEST_ASSERT(encoded.find('=') == std::string::npos);
     TEST_ASSERT(encoded == "-__-");
 
-    const std::string empty_b64 = yv::test_util::base64url_encode(std::string_view{});
+    const std::string empty_b64 =
+        yv::test_util::base64url_encode(std::vector<std::uint8_t>{});
     TEST_ASSERT(empty_b64.empty());
 
-    const std::string hello_b64 = yv::test_util::base64url_encode("hello");
+    const std::string hello_b64 =
+        yv::test_util::base64url_encode(std::vector<std::uint8_t>{'h', 'e', 'l', 'l', 'o'});
     TEST_ASSERT(hello_b64 == "aGVsbG8");
 }
 

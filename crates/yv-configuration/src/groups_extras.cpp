@@ -159,7 +159,7 @@ ProxyUrl ProxyUrl::parse(std::string_view url) {
     throw ProxyUrlError("Expected scheme to be `http` or `https`, got `" + scheme + "`");
 }
 
-ProxyUrl::ProxyUrl(std::string url) : *this(parse(url)) {}
+ProxyUrl::ProxyUrl(std::string url) : ProxyUrl(parse(url)) {}
 
 std::optional<std::string> ProxyUrl::for_kind(ProxyUrlKind kind) const noexcept {
     switch (kind) {

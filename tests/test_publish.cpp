@@ -79,7 +79,7 @@ void test_distribution_file_hashes_and_metadata() {
     CHECK_EQ(file.md5.digest().size(), 32u);
     CHECK_EQ(file.sha256.algorithm(), yv::pypi::HashAlgorithm::Sha256);
     CHECK_EQ(file.sha256.digest().size(), 64u);
-    CHECK_EQ(file.blake2b.algorithm(), yv::pypi::HashAlgorithm::Blake2b256);
+    CHECK_EQ(file.blake2b.algorithm(), yv::pypi::HashAlgorithm::Blake2b);
     CHECK_EQ(file.blake2b.digest().size(), 64u);
 
     // Метаданные формы отражают Core Metadata.

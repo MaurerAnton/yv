@@ -27,7 +27,7 @@ std::vector<std::string> get_string_array(const ::toml::table& tbl, std::string_
                                      "Expected string element in `" + std::string(key) + "`",
                                      file_path);
         }
-        out.push_back(elem.as_string().str);
+        out.push_back(elem.as_string());
     }
     return out;
 }
@@ -45,7 +45,7 @@ std::map<std::string, std::string> get_string_map(const ::toml::table& tbl, std:
     }
     for (const auto& [k, v] : it->second.as_table()) {
         if (v.is_string()) {
-            out.emplace(std::string(k.str()), v.as_string().str);
+            out.emplace(std::string(k.str()), v.as_string());
         }
     }
     return out;
@@ -67,10 +67,10 @@ std::vector<Person> parse_persons(const ::toml::table& tbl, std::string_view key
         const auto& pt = elem.as_table();
         Person p;
         if (auto n = pt.find("name"); n != pt.end() && n->second.is_string()) {
-            p.name = n->second.as_string().str;
+            p.name = n->second.as_string();
         }
         if (auto e = pt.find("email"); e != pt.end() && e->second.is_string()) {
-            p.email = e->second.as_string().str;
+            p.email = e->second.as_string();
         }
         out.push_back(std::move(p));
     }
@@ -168,14 +168,14 @@ ProjectMetadata ProjectMetadata::from_toml_table(const ::toml::value& table,
     // name (обязательное поле в [project])
     auto name_it = tbl.find("name");
     if (name_it == tbl.end() || !name_it->second.is_string() ||
-        name_it->second.as_string().str.empty()) {
+        name_it->second.as_string().empty()) {
         throw PyprojectTomlError(
             PyprojectTomlError::Kind::MissingName,
             "`pyproject.toml` is using the `[project]` table, but the required `project.name` "
             "field is not set",
             file_path);
     }
-    meta.name = ProjectName::parse(name_it->second.as_string().str);
+    meta.name = ProjectName::parse(name_it->second.as_string());
 
     // dynamic
     meta.dynamic = get_string_array(tbl, "dynamic", file_path);
@@ -186,7 +186,7 @@ ProjectMetadata ProjectMetadata::from_toml_table(const ::toml::value& table,
             throw PyprojectTomlError(PyprojectTomlError::Kind::Toml,
                                      "Expected string for `project.version`", file_path);
         }
-        meta.version = it->second.as_string().str;
+        meta.version = it->second.as_string();
     } else if (!meta.is_dynamic("version")) {
         throw PyprojectTomlError(
             PyprojectTomlError::Kind::MissingVersion,
@@ -196,29 +196,29 @@ ProjectMetadata ProjectMetadata::from_toml_table(const ::toml::value& table,
     }
 
     if (auto it = tbl.find("description"); it != tbl.end() && it->second.is_string()) {
-        meta.description = it->second.as_string().str;
+        meta.description = it->second.as_string();
     }
     if (auto it = tbl.find("requires-python"); it != tbl.end() && it->second.is_string()) {
-        meta.requires_python = it->second.as_string().str;
+        meta.requires_python = it->second.as_string();
     }
 
     // readme (строка или таблица {file, text, content-type, charset})
     if (auto it = tbl.find("readme"); it != tbl.end()) {
         if (it->second.is_string()) {
             Readme r;
-            r.path = it->second.as_string().str;
+            r.path = it->second.as_string();
             meta.readme = std::move(r);
         } else if (it->second.is_table()) {
             const auto& rt = it->second.as_table();
             Readme r;
             if (auto f = rt.find("file"); f != rt.end() && f->second.is_string()) {
-                r.path = f->second.as_string().str;
+                r.path = f->second.as_string();
             }
             if (auto ct = rt.find("content-type"); ct != rt.end() && ct->second.is_string()) {
-                r.content_type = ct->second.as_string().str;
+                r.content_type = ct->second.as_string();
             }
             if (auto cs = rt.find("charset"); cs != rt.end() && cs->second.is_string()) {
-                r.charset = cs->second.as_string().str;
+                r.charset = cs->second.as_string();
             }
             meta.readme = std::move(r);
         }
@@ -229,18 +229,18 @@ ProjectMetadata ProjectMetadata::from_toml_table(const ::toml::value& table,
         if (it->second.is_string()) {
             License lic;
             lic.kind = License::Kind::Spdx;
-            lic.value = it->second.as_string().str;
+            lic.value = it->second.as_string();
             meta.license = std::move(lic);
         } else if (it->second.is_table()) {
             const auto& lt = it->second.as_table();
             License lic;
             if (auto f = lt.find("file"); f != lt.end() && f->second.is_string()) {
                 lic.kind = License::Kind::File;
-                lic.value = f->second.as_string().str;
+                lic.value = f->second.as_string();
                 meta.license = std::move(lic);
             } else if (auto tx = lt.find("text"); tx != lt.end() && tx->second.is_string()) {
                 lic.kind = License::Kind::Text;
-                lic.value = tx->second.as_string().str;
+                lic.value = tx->second.as_string();
                 meta.license = std::move(lic);
             }
         }
@@ -263,7 +263,7 @@ ProjectMetadata ProjectMetadata::from_toml_table(const ::toml::value& table,
                 if (ep_val.is_string()) {
                     meta.entry_points.emplace(
                         std::make_pair(std::string(grp.str()), std::string(ep_name.str())),
-                        ep_val.as_string().str);
+                        ep_val.as_string());
                 }
             }
         }
@@ -276,7 +276,7 @@ ProjectMetadata ProjectMetadata::from_toml_table(const ::toml::value& table,
             ExtraName extra = ExtraName::parse(extra_raw.str());
             std::vector<std::string> reqs;
             for (const auto& elem : vals.as_array()) {
-                if (elem.is_string()) reqs.push_back(elem.as_string().str);
+                if (elem.is_string()) reqs.push_back(elem.as_string());
             }
             auto found = meta.optional_dependencies.find(extra);
             if (found != meta.optional_dependencies.end()) {

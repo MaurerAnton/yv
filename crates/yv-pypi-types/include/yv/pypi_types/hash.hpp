@@ -57,6 +57,7 @@ enum class HashAlgorithm : uint8_t {
     Sha384,
     Sha512,
     Blake2b,
+    Blake2b256 = Blake2b,
 };
 
 /// Псевдоним для паритета с апстрим `HashAlgorithm::Blake2b256`.

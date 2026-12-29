@@ -5,6 +5,7 @@
 
 #include "yv/pep440.hpp"
 #include "yv/platform.hpp"
+#include "yv/python_types.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -245,9 +246,8 @@ std::optional<std::filesystem::path> find_venv_site_packages(
 
 yv::Version Interpreter::implementation_version_pep440() const {
     if (!implementation_version.empty()) {
-        auto parsed = yv::Version::parse(implementation_version);
-        if (auto* v = std::get_if<yv::Version>(&parsed)) {
-            return *v;
+        if (auto parsed = yv::Version::try_parse(implementation_version)) {
+            return *parsed;
         }
     }
     return version().python_full_version();
@@ -264,11 +264,11 @@ MarkerEnvironment Interpreter::markers() const {
     env.os_name = os_name.empty() ? "posix" : os_name;
     env.platform_machine = platform_machine;
     env.platform_python_implementation = platform_python_implementation.empty()
-        ? std::string(to_string(static_cast<ImplementationName>(
+        ? yv::python::to_string(static_cast<ImplementationName>(
               implementation_name == "pypy" ? ImplementationName::PyPy
               : implementation_name == "graalpy" ? ImplementationName::GraalPy
               : implementation_name == "pyodide" ? ImplementationName::Pyodide
-                                                 : ImplementationName::CPython)))
+                                                 : ImplementationName::CPython))
         : platform_python_implementation;
     env.platform_release = platform_release;
     env.platform_system = platform_system;
@@ -276,9 +276,8 @@ MarkerEnvironment Interpreter::markers() const {
 
     // python_full_version и python_version
     if (!python_full_version.empty()) {
-        auto parsed = yv::Version::parse(python_full_version);
-        if (auto* v = std::get_if<yv::Version>(&parsed)) {
-            env.python_full_version = *v;
+        if (auto parsed = yv::Version::try_parse(python_full_version)) {
+            env.python_full_version = *parsed;
         } else {
             env.python_full_version = version().python_full_version();
         }
@@ -287,9 +286,8 @@ MarkerEnvironment Interpreter::markers() const {
     }
 
     if (!python_version.empty()) {
-        auto parsed = yv::Version::parse(python_version);
-        if (auto* v = std::get_if<yv::Version>(&parsed)) {
-            env.python_version = *v;
+        if (auto parsed = yv::Version::try_parse(python_version)) {
+            env.python_version = *parsed;
         } else {
             env.python_version = version().python_version();
         }

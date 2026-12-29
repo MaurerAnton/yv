@@ -1091,7 +1091,7 @@ VirtualEnvironment VirtualEnvironment::create(const VenvCreateOptions& options) 
                                                  fs_util::user_display(options.location) +
                                                  "`. Do you want to replace it?";
                         std::string hint_msg = "Use the `--clear` flag or set `UV_VENV_CLEAR=1` to skip this prompt";
-                        bool confirmed = yv::console::confirm_with_hint(prompt_msg, hint_msg, true);
+                        bool confirmed = yv::confirm_with_hint(prompt_msg, hint_msg, true);
                         if (!confirmed) {
                             throw VirtualenvError::exists(name, options.location);
                         }

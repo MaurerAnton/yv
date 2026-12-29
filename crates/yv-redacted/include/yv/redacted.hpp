@@ -57,7 +57,13 @@ public:
         std::string path;                    // hierarchical path or opaque path
         std::optional<std::string> query;    // has_value() means '?' was present
         std::optional<std::string> fragment; // has_value() means '#' was present
+
+        bool operator==(const Parts&) const = default;
+        std::strong_ordering operator<=>(const Parts&) const = default;
     };
+
+    /// Конструктор по умолчанию (пустой URL).
+    DisplaySafeUrl() = default;
 
     /// Parse a URL string, validating and rejecting ambiguous credentials.
     static DisplaySafeUrl parse(std::string_view input);

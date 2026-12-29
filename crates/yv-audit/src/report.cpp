@@ -313,8 +313,8 @@ std::string AuditReport::render_sarif() const {
              json::array({{
                  {"physicalLocation",
                   {{"artifactLocation",
-                    {{"uri", artifact_uri.is_empty() ? "uv.lock"
-                                                     : artifact_uri}}}}},
+                    {{"uri", artifact_uri.empty() ? "uv.lock"
+                                                  : artifact_uri}}}}},
              }})},
             {"fingerprints",
              {{"primaryLocationLineHash",
@@ -339,8 +339,8 @@ std::string AuditReport::render_sarif() const {
              {"artifacts",
               json::array({{
                   {"location",
-                   {{"uri", artifact_uri.is_empty() ? "uv.lock"
-                                                    : artifact_uri}}},
+                   {{"uri", artifact_uri.empty() ? "uv.lock"
+                                                 : artifact_uri}}},
               }})},
          }})},
     };

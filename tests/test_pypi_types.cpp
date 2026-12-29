@@ -11,6 +11,10 @@
 #include <nlohmann/json.hpp>
 
 using namespace yv::pypi;
+using yv::DisplaySafeUrl;
+using yv::ExtraName;
+using yv::GroupName;
+using yv::PackageName;
 
 namespace {
 

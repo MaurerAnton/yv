@@ -110,10 +110,9 @@ std::optional<DirectUrlBuiltDist> DistributionDatabase::fetch_direct_url_metadat
         filename.resize(q);
     }
     d.filename = std::move(filename);
-    if (auto wf = yv::filename::WheelFilename::parse(d.filename)) {
-        if (auto* parsed = std::get_if<yv::filename::WheelFilename>(&wf)) {
-            d.parsed_filename = *parsed;
-        }
+    auto wf = yv::filename::WheelFilename::parse(d.filename);
+    if (auto* parsed = std::get_if<yv::filename::WheelFilename>(&wf)) {
+        d.parsed_filename = *parsed;
     }
     return d;
 }
@@ -121,7 +120,7 @@ std::optional<DirectUrlBuiltDist> DistributionDatabase::fetch_direct_url_metadat
 std::optional<RegistryBuiltWheel> DistributionDatabase::select_best_wheel(
     const RegistryBuiltDist& dist, const std::vector<std::string>& platform_tags) {
     for (const auto& wheel : dist.wheels) {
-        if (yv::PlatformTags::is_compatible(wheel.filename, platform_tags)) {
+        if (yv::dist::PlatformTags::is_compatible(wheel.filename, platform_tags)) {
             return wheel;
         }
     }

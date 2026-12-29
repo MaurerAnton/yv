@@ -61,12 +61,12 @@ DependencyGroups DependencyGroups::from_pyproject_toml(std::string_view content)
         std::vector<DependencyGroupSpecifier> specifiers;
         for (const auto& item : val.as_array()) {
             if (item.is_string()) {
-                specifiers.push_back(DependencyGroupSpecifier::requirement(item.as_string().str));
+                specifiers.push_back(DependencyGroupSpecifier::requirement(item.as_string()));
             } else if (item.is_table()) {
                 const auto& m = item.as_table();
                 if (auto inc = m.find("include-group");
                     inc != m.end() && inc->second.is_string()) {
-                    specifiers.push_back(DependencyGroupSpecifier::include(inc->second.as_string().str));
+                    specifiers.push_back(DependencyGroupSpecifier::include(inc->second.as_string()));
                 }
             }
         }
@@ -252,7 +252,7 @@ Conflicts Conflicts::parse_toml_table(std::string_view toml_content) {
             ConflictSet cset;
             for (const auto& item_val : set_val.as_array()) {
                 if (item_val.is_string()) {
-                    ConflictKind kind = parse_conflict_kind_str(item_val.as_string().str);
+                    ConflictKind kind = parse_conflict_kind_str(item_val.as_string());
                     cset.push(ConflictItem(pkg, kind));
                 }
             }

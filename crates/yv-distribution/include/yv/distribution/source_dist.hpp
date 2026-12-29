@@ -5,6 +5,7 @@
 // и быстрый путь статических метаданных PEP 517.
 // Пространство имён: yv::dist
 
+#include "yv/distribution/error.hpp"
 #include "yv/build_backend.hpp"
 #include "yv/cache.hpp"
 #include "yv/cache_info.hpp"
@@ -28,7 +29,7 @@ namespace yv::dist {
 // ============================================================
 
 struct BuildSystemSpec {
-    std::vector<yv::Requirement> requires;
+    std::vector<yv::Requirement> requires_;
     std::vector<std::string> requires_raw;
     std::string build_backend{"setuptools.build_meta:__legacy__"};
     std::optional<std::string> backend_path;

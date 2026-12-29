@@ -438,7 +438,7 @@ struct PythonListArgs {
 
 struct PythonInstallArgs {
     std::vector<std::string> version;
-    bool default = false;
+    bool default_ = false;
     bool reinstall = false;
 };
 

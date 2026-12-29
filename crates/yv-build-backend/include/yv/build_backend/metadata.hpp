@@ -68,7 +68,7 @@ struct EntryPoint {
 
 /// Секция `[build-system]` из `pyproject.toml`.
 struct BuildSystem {
-    std::vector<std::string> requires;
+    std::vector<std::string> requires_;
     std::optional<std::string> build_backend;
     std::optional<std::string> backend_path;
 };

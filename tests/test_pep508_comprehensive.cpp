@@ -115,8 +115,7 @@ static int total_checks = 0;
     } else {                                                                   \
       failed++;                                                                \
       std::cerr << "    FAIL [" << __FILE__ << ":" << __LINE__ << "]: "        \
-                << #a << " (" << _a << ") != " << #b << " (" << _b << ")"      \
-                << std::endl;                                                  \
+                << #a << " != " << #b << std::endl;                            \
     }                                                                          \
   } while (0)
 

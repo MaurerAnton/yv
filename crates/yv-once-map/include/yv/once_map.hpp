@@ -72,6 +72,22 @@ class ConcurrentOnceMap {
 public:
     ConcurrentOnceMap() = default;
 
+    ConcurrentOnceMap(ConcurrentOnceMap&& other) noexcept {
+        std::unique_lock<std::shared_mutex> lk(other.mutex_);
+        map_ = std::move(other.map_);
+    }
+
+    ConcurrentOnceMap& operator=(ConcurrentOnceMap&& other) noexcept {
+        if (this != &other) {
+            std::scoped_lock lk(mutex_, other.mutex_);
+            map_ = std::move(other.map_);
+        }
+        return *this;
+    }
+
+    ConcurrentOnceMap(const ConcurrentOnceMap&) = delete;
+    ConcurrentOnceMap& operator=(const ConcurrentOnceMap&) = delete;
+
     /// Зарегистрировать намерение выполнить задачу для `key`.
     bool register_key(const K& key) {
         std::unique_lock<std::shared_mutex> lock(mutex_);

@@ -96,7 +96,7 @@ std::variant<platform::Platform, ManagedPythonError> resolve_platform(
         }
         return ManagedPythonError(
             ManagedPythonError::Kind::UnsupportedPlatform,
-            "Invalid platform in Python download request: " +
+            std::string("Invalid platform in Python download request: ") +
                 std::get<platform::Error>(plat_res).what());
     }
     auto host = platform::Platform::from_env();
@@ -105,7 +105,7 @@ std::variant<platform::Platform, ManagedPythonError> resolve_platform(
     }
     return ManagedPythonError(
         ManagedPythonError::Kind::UnsupportedPlatform,
-        "Failed to detect host platform: " + std::get<platform::Error>(host).what());
+        std::string("Failed to detect host platform: ") + std::get<platform::Error>(host).what());
 }
 
 } // namespace

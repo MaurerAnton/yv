@@ -1,6 +1,7 @@
 // yv-build-backend: криптографические хеши (OpenSSL SHA-256) и сжатие (ZLIB CRC32 / DEFLATE / GZIP)
 
 #include "yv/build_backend/archive_writer.hpp"
+#include "yv/build_backend/settings.hpp"
 
 #include <zlib.h>
 #include <openssl/evp.h>

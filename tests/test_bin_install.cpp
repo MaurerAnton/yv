@@ -308,7 +308,7 @@ void test_cache_layout_and_offline_extraction() {
     yv::platform::Platform win_plat(
         yv::platform::Os::windows(),
         yv::platform::Arch(yv::platform::ArchFamily::X86_64),
-        yv::platform::Libc::msvc());
+        yv::platform::Libc::none());
 
     BinInstallOptions opts;
     opts.binary = Binary::Uv;

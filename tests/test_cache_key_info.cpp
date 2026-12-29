@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <fcntl.h>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -30,8 +31,7 @@ namespace fs = std::filesystem;
         auto _b = (b);                                                                   \
         if (!(_a == _b)) {                                                               \
             std::cerr << "FAIL: " << #a << " == " << #b << " at " << __FILE__ << ":"     \
-                      << __LINE__ << "\n  lhs: [" << _a << "]\n  rhs: [" << _b << "]"   \
-                      << std::endl;                                                      \
+                      << __LINE__ << std::endl;                                          \
             std::exit(1);                                                                \
         }                                                                                \
     } while (0)

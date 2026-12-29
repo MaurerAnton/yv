@@ -360,11 +360,11 @@ SimpleDetailMetadata SimpleDetailMetadata::from_json(const nlohmann::json& j) {
 nlohmann::json SimpleDetailMetadata::to_json() const {
     nlohmann::json j = nlohmann::json::object();
     j["project-status"] = project_status.to_json();
-    nlohmann::json files = nlohmann::json::array();
+    nlohmann::json files_arr = nlohmann::json::array();
     for (const auto& f : files) {
-        files.push_back(f.to_json());
+        files_arr.push_back(f.to_json());
     }
-    j["files"] = std::move(files);
+    j["files"] = std::move(files_arr);
     return j;
 }
 

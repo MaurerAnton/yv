@@ -153,7 +153,16 @@ BuiltDist BuiltDist::git_path(std::string filename, std::string git_url,
 }
 
 std::string BuiltDist::filename() const {
-    return std::visit([](const auto& d) -> std::string { return d.filename; }, inner_);
+    return std::visit([](const auto& d) -> std::string {
+        using T = std::decay_t<decltype(d)>;
+        if constexpr (std::is_same_v<T, RegistryBuiltDist>) {
+            return (!d.wheels.empty() && d.best_wheel_index < d.wheels.size())
+                ? d.best_wheel().filename
+                : std::string{};
+        } else {
+            return d.filename;
+        }
+    }, inner_);
 }
 
 std::optional<yv::filename::WheelFilename> BuiltDist::parsed_filename() const {

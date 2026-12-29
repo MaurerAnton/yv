@@ -59,7 +59,7 @@ RequirementsEntry to_legacy_entry(const requirements_txt::RequirementEntry& src)
         if (req.version_spec.has_value()) {
             e.version_spec = req.version_spec->to_string();
         }
-        if (!req.marker.is_always_true()) {
+        if (!req.marker.always_true()) {
             if (auto ms = req.marker.try_to_string()) {
                 if (*ms != "always") {
                     e.marker = *ms;
@@ -172,7 +172,7 @@ std::optional<RequirementsEntry> RequirementsEntry::parse(std::string_view line)
         if (req.version_spec.has_value()) {
             e.version_spec = req.version_spec->to_string();
         }
-        if (!req.marker.is_always_true()) {
+        if (!req.marker.always_true()) {
             if (auto ms = req.marker.try_to_string()) {
                 if (*ms != "always") {
                     e.marker = *ms;

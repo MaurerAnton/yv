@@ -290,7 +290,8 @@ LinkMode link_wheel_files(LinkMode link_mode,
                     fs::path dst = site_packages / rel;
                     std::error_code ec;
                     fs::remove(dst, ec);
-                    if (fs::create_hard_link(src, dst, ec)) {
+                    fs::create_hard_link(src, dst, ec);
+                    if (!ec) {
                         continue;
                     }
                     // Фоллбэк: оставить клонированную копию

@@ -45,7 +45,7 @@ void test_index_url_pypi_and_parse() {
 }
 
 void test_index_and_locations() {
-    IndexName nm("My-Custom_Index--1");
+    IndexName nm(std::string("My-Custom_Index--1"));
     assert(nm.name() == "my-custom-index-1");
 
     Index custom(IndexUrl::parse("https://custom.example/simple/"),
@@ -120,7 +120,7 @@ void test_ids_and_prioritized_dist() {
     assert(PackageId("numpy", "1.26.0") == id);
     assert(PackageId("numpy", "1.26.0") != PackageId("scipy", "1.11.0"));
 
-    VersionId vid("numpy", Version::parse_or_throw("1.26.0"));
+    VersionId vid("numpy", Version::parse("1.26.0"));
     assert(vid.to_string() == "numpy-1.26.0");
     assert(VersionId::Hash{}(vid) == VersionId::Hash{}(vid));
 
@@ -175,7 +175,7 @@ void test_exclude_newer() {
 // ============================================================
 
 void test_installed_and_cached() {
-    auto ver = Version::parse_or_throw("1.2.3");
+    auto ver = Version::parse("1.2.3");
     auto tmp_root = std::filesystem::temp_directory_path() / "yv-test-dist-1234";
     std::filesystem::create_directories(tmp_root / "numpy-1.2.3.dist-info");
     {
@@ -270,7 +270,7 @@ void test_requires_python_and_config() {
     res.add_package(PackageId("numpy", "1.26.0"), Dist());
     assert(res.len() == 1 && !res.is_empty());
     assert(res.contains(PackageId("numpy", "1.26.0")));
-    res.add_requirement(Requirement(yv::Requirement::parse("numpy>=1.0"), src_url));
+    res.add_requirement(yv::dist::Requirement(yv::Requirement::parse("numpy>=1.0"), src_url));
     assert(res.requirements().size() == 1);
     assert(res.distributions().size() == 1);
 }

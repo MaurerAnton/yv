@@ -2,14 +2,17 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
 #include <deque>
+#include <fcntl.h>
 #include <fnmatch.h>
 #include <iomanip>
+#include <linux/stat.h>
 #include <map>
 #include <set>
 #include <sstream>
@@ -133,7 +136,7 @@ std::optional<Timestamp> Timestamp::from_rfc3339(std::string_view s) {
             ++idx;
         }
     }
-    return Timestamp(system_clock::from_time_t(tt) + std::chrono::nanoseconds(nanos));
+    return Timestamp(std::chrono::system_clock::from_time_t(tt) + std::chrono::nanoseconds(nanos));
 }
 
 std::optional<Timestamp> Timestamp::from_json_string(std::string_view s) {
@@ -533,7 +536,7 @@ std::vector<CacheKeyEntry> parse_cache_keys_from_toml(std::string_view toml_cont
 
     for (const auto& item : ck_it->second.as_array()) {
         if (item.is_string()) {
-            result.push_back(CacheKeyEntry::path(item.as_string().str));
+            result.push_back(CacheKeyEntry::path(item.as_string()));
             continue;
         }
         if (!item.is_table()) {
@@ -555,13 +558,13 @@ std::vector<CacheKeyEntry> parse_cache_keys_from_toml(std::string_view toml_cont
                 throw CacheInfoError(CacheInfoError::Kind::PyprojectToml,
                                      "Failed to parse cache keys in `pyproject.toml`: `file` must be a string");
             }
-            result.push_back(CacheKeyEntry::file(val.as_string().str));
+            result.push_back(CacheKeyEntry::file(val.as_string()));
         } else if (key == "dir") {
             if (!val.is_string()) {
                 throw CacheInfoError(CacheInfoError::Kind::PyprojectToml,
                                      "Failed to parse cache keys in `pyproject.toml`: `dir` must be a string");
             }
-            result.push_back(CacheKeyEntry::dir(val.as_string().str));
+            result.push_back(CacheKeyEntry::dir(val.as_string()));
         } else if (key == "git") {
             if (val.is_boolean()) {
                 result.push_back(CacheKeyEntry::git_key(GitPattern::Bool(val.as_boolean())));
@@ -588,7 +591,7 @@ std::vector<CacheKeyEntry> parse_cache_keys_from_toml(std::string_view toml_cont
                 throw CacheInfoError(CacheInfoError::Kind::PyprojectToml,
                                      "Failed to parse cache keys in `pyproject.toml`: `env` must be a string");
             }
-            result.push_back(CacheKeyEntry::env_key(val.as_string().str));
+            result.push_back(CacheKeyEntry::env_key(val.as_string()));
         } else {
             throw CacheInfoError(CacheInfoError::Kind::PyprojectToml,
                                  "Failed to parse cache keys in `pyproject.toml`: unknown cache key field `" + key + "`");

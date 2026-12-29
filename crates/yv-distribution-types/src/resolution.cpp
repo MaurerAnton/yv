@@ -182,15 +182,10 @@ bool RequiresPython::is_satisfied_by(std::string_view python_version) const {
     if (spec_.is_empty()) {
         return true;
     }
-    try {
-        auto ver = yv::Version::parse(std::string(python_version));
-        if (auto* v = std::get_if<yv::Version>(&ver)) {
-            return spec_.contains(*v);
-        }
-        return true;
-    } catch (...) {
-        return true;
+    if (auto v = yv::Version::try_parse(python_version)) {
+        return spec_.contains(*v);
     }
+    return true;
 }
 
 bool RequiresPython::is_satisfied_by(const yv::Version& python_version) const {

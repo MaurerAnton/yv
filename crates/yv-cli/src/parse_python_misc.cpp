@@ -39,7 +39,7 @@ PythonInstallArgs parse_python_install(const std::vector<std::string>& tokens,
     CLI::App app{"Download and install Python versions"};
     attach_globals(app, scope);
     app.add_option("version", args.version, "The Python version(s) to install");
-    app.add_flag("--default", args.default, "Use as the default Python version");
+    app.add_flag("--default", args.default_, "Use as the default Python version");
     app.add_flag("--reinstall", args.reinstall, "Reinstall the requested Python version");
     if (!run_parse(app, tokens, scope, error)) return {};
     return args;

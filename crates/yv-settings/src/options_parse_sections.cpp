@@ -13,13 +13,13 @@ namespace {
 std::vector<std::string> extract_string_list_value(const ::toml::value& v) {
     std::vector<std::string> out;
     if (v.is_string()) {
-        out.push_back(v.as_string().str);
+        out.push_back(v.as_string());
         return out;
     }
     if (v.is_array()) {
         for (const auto& elem : v.as_array()) {
             if (elem.is_string()) {
-                out.push_back(elem.as_string().str);
+                out.push_back(elem.as_string());
             }
         }
     }
@@ -51,17 +51,17 @@ std::vector<yv::Requirement> extract_requirement_list_value(const ::toml::value&
 yv::workspace::Index parse_index_value(const ::toml::value& val) {
     yv::workspace::Index idx;
     if (val.is_string()) {
-        idx.url = val.as_string().str;
+        idx.url = val.as_string();
         return idx;
     }
     if (val.is_table()) {
         const auto& t = val.as_table();
-        if (auto it = t.find("url"); it != t.end() && it->second.is_string()) idx.url = it->second.as_string().str;
-        if (auto it = t.find("name"); it != t.end() && it->second.is_string()) idx.name = it->second.as_string().str;
+        if (auto it = t.find("url"); it != t.end() && it->second.is_string()) idx.url = it->second.as_string();
+        if (auto it = t.find("name"); it != t.end() && it->second.is_string()) idx.name = it->second.as_string();
         if (auto it = t.find("default"); it != t.end() && it->second.is_boolean()) idx.default_index = it->second.as_boolean();
         if (auto it = t.find("explicit"); it != t.end() && it->second.is_boolean()) idx.explicit_index = it->second.as_boolean();
-        if (auto it = t.find("format"); it != t.end() && it->second.is_string()) idx.format = it->second.as_string().str;
-        if (auto it = t.find("publish-url"); it != t.end() && it->second.is_string()) idx.publish_url = it->second.as_string().str;
+        if (auto it = t.find("format"); it != t.end() && it->second.is_string()) idx.format = it->second.as_string();
+        if (auto it = t.find("publish-url"); it != t.end() && it->second.is_string()) idx.publish_url = it->second.as_string();
     }
     return idx;
 }
@@ -93,7 +93,7 @@ std::optional<std::map<std::string, std::vector<std::string>>> parse_config_sett
 
 std::optional<std::vector<std::string>> parse_tls_ca_store(const ::toml::value& v) {
     if (v.is_string()) {
-        const auto s = v.as_string().str;
+        const auto s = v.as_string();
         std::vector<std::string> out;
         std::stringstream ss(s);
         std::string item;
@@ -259,7 +259,7 @@ std::optional<std::string> TomlReader::read_string(const ::toml::table& tbl, std
         warn_invalid(key, "expected string");
         return std::nullopt;
     }
-    return it->second.as_string().str;
+    return it->second.as_string();
 }
 
 std::optional<bool> TomlReader::read_bool(const ::toml::table& tbl, std::string_view key) const {
@@ -279,7 +279,7 @@ std::optional<std::uint32_t> TomlReader::read_u32(const ::toml::table& tbl, std:
         warn_invalid(key, "expected integer");
         return std::nullopt;
     }
-    const auto v = it->second.as_integer().get();
+    const auto v = it->second.as_integer();
     if (v < 0) {
         warn_invalid(key, "expected non-negative integer");
         return std::nullopt;

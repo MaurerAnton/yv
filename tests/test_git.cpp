@@ -108,20 +108,20 @@ void test_git_env_and_submodule_config() {
     assert(removes_git_dir);
 
     // Проверка эквивалентности апстрим-тестам submodule_update_config.
-    DisplaySafeUrl url1 = DisplaySafeUrl::parse("https://user:password@example.com/org/repo.git");
+        yv::DisplaySafeUrl url1 =     yv::DisplaySafeUrl::parse("https://user:password@example.com/org/repo.git");
     auto cfg1 = submodule_update_config(url1);
     assert(cfg1.size() == 2);
     assert(cfg1[0] == "remote.origin.url=https://example.com/org/repo.git");
     assert(cfg1[1] ==
            "url.https://user:password@example.com/.insteadOf=https://example.com/");
 
-    DisplaySafeUrl url2 = DisplaySafeUrl::parse("ssh://git@example.com/org/repo.git");
+        yv::DisplaySafeUrl url2 =     yv::DisplaySafeUrl::parse("ssh://git@example.com/org/repo.git");
     auto cfg2 = submodule_update_config(url2);
     assert(cfg2.size() == 1);
     assert(cfg2[0] == "remote.origin.url=ssh://git@example.com/org/repo.git");
 
     // Проверка редактирования учётных данных в тексте ошибки.
-    DisplaySafeUrl secret_url = DisplaySafeUrl::parse("https://git:secret-token@example.com/org/repo.git");
+        yv::DisplaySafeUrl secret_url =     yv::DisplaySafeUrl::parse("https://git:secret-token@example.com/org/repo.git");
     std::string raw_err = "fatal: Authentication failed for '" + secret_url.to_raw_string() + "'";
     std::string redacted = redact_git_error_message(raw_err, secret_url);
     assert(redacted.find("secret-token") == std::string::npos);
@@ -145,17 +145,17 @@ void test_rate_limit_and_credentials() {
 
     // Глобальное хранилище учётных данных Git.
     GitCredentials::clear();
-    DisplaySafeUrl raw_url = DisplaySafeUrl::parse("https://alice:secret123@git.example.com/org/repo.git");
+        yv::DisplaySafeUrl raw_url =     yv::DisplaySafeUrl::parse("https://alice:secret123@git.example.com/org/repo.git");
     bool stored = GitCredentials::store_credentials_from_url(raw_url);
     assert(stored);
 
-    DisplaySafeUrl clean_url = DisplaySafeUrl::parse("https://git.example.com/org/repo.git");
+        yv::DisplaySafeUrl clean_url =     yv::DisplaySafeUrl::parse("https://git.example.com/org/repo.git");
     auto creds = GitCredentials::get_credentials(clean_url);
     assert(creds.has_value());
     assert(creds->username().value_or("") == "alice");
     assert(creds->password_str().value_or("") == "secret123");
 
-    DisplaySafeUrl applied = GitCredentials::apply_to_url(clean_url);
+        yv::DisplaySafeUrl applied = GitCredentials::apply_to_url(clean_url);
     assert(applied.to_raw_string().find("alice:secret123@") != std::string::npos);
 
     GitCredentials::clear();
@@ -197,7 +197,7 @@ void test_offline_local_repo_database_checkout_resolver() {
     assert(threw_invalid_ref);
 
     // 2. Удалённый URL file:// на локальный origin.
-    DisplaySafeUrl repo_url = DisplaySafeUrl::from_file_path(origin_dir).value();
+        yv::DisplaySafeUrl repo_url =     yv::DisplaySafeUrl::from_file_path(origin_dir).value();
     GitRemote remote(repo_url);
 
     fs::path db_path = cache_dir / "db" / "origin-db";

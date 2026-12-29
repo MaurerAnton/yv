@@ -159,7 +159,7 @@ void normalize_git_path(DisplaySafeUrl& url, bool is_source) {
 // ── CanonicalUrl ──────────────────────────────────────────────────────────
 
 CanonicalUrl::CanonicalUrl(DisplaySafeUrl url)
-    : _safe_url_(std::move(url)), _url_(_safe_url_.as_str()) {}
+    : _safe_url_(std::move(url)), _url(_safe_url_.as_str()) {}
 
 CanonicalUrl::CanonicalUrl(std::string url) : CanonicalUrl(DisplaySafeUrl::parse_relaxed(url)) {}
 
@@ -269,8 +269,8 @@ GitUpstreamUrl GitUpstreamUrl::parse(std::string_view url) {
 
 std::string GitUpstreamUrl::checkout_digest(bool lfs_enabled) const {
     CacheKeyHasher h;
-    cache_key(_raw, h);
-    cache_key(lfs_enabled, h);
+    yv::cache_key::cache_key(_raw, h);
+    yv::cache_key::cache_key(lfs_enabled, h);
     return u64_to_le_hex(h.finish());
 }
 

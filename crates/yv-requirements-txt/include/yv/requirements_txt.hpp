@@ -259,6 +259,11 @@ public:
     /// Снять кавычки POSIX shell (shquote.rs).
     static std::optional<std::string> unquote(std::string_view source, UnquoteError* err = nullptr);
 
+    std::vector<RequirementEntry>& requirements_mut() noexcept { return requirements_; }
+    std::vector<RequirementEntry>& constraints_mut() noexcept { return constraints_; }
+    std::vector<RequirementEntry>& editables_mut() noexcept { return editables_; }
+    PipOptions& pip_options_mut() noexcept { return pip_options_; }
+
 private:
     std::vector<RequirementEntry> requirements_;
     std::vector<RequirementEntry> constraints_;

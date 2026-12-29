@@ -15,7 +15,7 @@ namespace {
 std::optional<std::vector<std::string>> parse_tls_ca_store(const ::toml::value& v) {
     std::vector<std::string> out;
     if (v.is_string()) {
-        std::stringstream ss(v.as_string().str);
+        std::stringstream ss(v.as_string());
         std::string item;
         while (std::getline(ss, item, ',')) {
             if (!item.empty()) out.push_back(item);
@@ -24,7 +24,7 @@ std::optional<std::vector<std::string>> parse_tls_ca_store(const ::toml::value& 
     }
     if (v.is_array()) {
         for (const auto& elem : v.as_array()) {
-            if (elem.is_string()) out.push_back(elem.as_string().str);
+            if (elem.is_string()) out.push_back(elem.as_string());
         }
         return out;
     }

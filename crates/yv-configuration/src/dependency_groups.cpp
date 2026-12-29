@@ -104,7 +104,7 @@ bool DependencyGroups::contains(const yv::GroupName& group) const noexcept {
 }
 
 bool DependencyGroups::contains_because_default(const yv::GroupName& group) const noexcept {
-    if (history_.all_groups || history_.only_groups) return false;
+    if (history_.all_groups || history_.only_group) return false;
     if (history_.no_default_groups) return false;
     if (history_.dev_mode == DevMode::Only || history_.dev_mode == DevMode::Exclude) return false;
     if (!history_.defaults.is_list()) return true;

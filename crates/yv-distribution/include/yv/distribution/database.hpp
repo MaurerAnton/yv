@@ -5,6 +5,7 @@
 // Порт uv-distribution/src/database.rs (C++20, с поддержкой многопоточного prefetch).
 // Пространство имён: yv::dist
 
+#include "yv/distribution/error.hpp"
 #include "yv/cache.hpp"
 #include "yv/cache_info.hpp"
 #include "yv/client/registry_client.hpp"

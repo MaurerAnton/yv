@@ -33,7 +33,7 @@ std::vector<std::string> read_str_array(const ::toml::value& v, std::string_view
             throw BuildBackendError(BuildBackendError::Kind::InvalidProjectMetadata,
                                     "Expected string in `" + std::string(field) + "`");
         }
-        out.push_back(item.as_string().str);
+        out.push_back(item.as_string());
     }
     return out;
 }
@@ -50,14 +50,14 @@ ContactInfo parse_contact(const ::toml::value& v, std::string_view field) {
             throw BuildBackendError(BuildBackendError::Kind::InvalidProjectMetadata,
                                     "`" + std::string(field) + ".name` must be a string");
         }
-        info.name = it->second.as_string().str;
+        info.name = it->second.as_string();
     }
     if (auto it = tbl.find("email"); it != tbl.end()) {
         if (!it->second.is_string()) {
             throw BuildBackendError(BuildBackendError::Kind::InvalidProjectMetadata,
                                     "`" + std::string(field) + ".email` must be a string");
         }
-        info.email = it->second.as_string().str;
+        info.email = it->second.as_string();
     }
     return info;
 }
@@ -93,18 +93,18 @@ void parse_build_system(const ::toml::table& root_tbl, BuildSystem& bs_out) {
     }
     const auto& bs = bs_it->second.as_table();
     if (auto req_it = bs.find("requires"); req_it != bs.end()) {
-        bs_out.requires = read_str_array(req_it->second, "build-system.requires");
+        bs_out.requires_ = read_str_array(req_it->second, "build-system.requires");
     }
     if (auto bb_it = bs.find("build-backend"); bb_it != bs.end()) {
         if (!bb_it->second.is_string()) {
             throw BuildBackendError(BuildBackendError::Kind::InvalidPyprojectToml,
                                     "`build-system.build-backend` must be a string");
         }
-        bs_out.build_backend = bb_it->second.as_string().str;
+        bs_out.build_backend = bb_it->second.as_string();
     }
     if (auto bp_it = bs.find("backend-path"); bp_it != bs.end()) {
         if (bp_it->second.is_string()) {
-            bs_out.backend_path = bp_it->second.as_string().str;
+            bs_out.backend_path = bp_it->second.as_string();
         } else if (bp_it->second.is_array()) {
             auto arr = read_str_array(bp_it->second, "build-system.backend-path");
             bs_out.backend_path = join_strings(arr, ":");
@@ -119,7 +119,7 @@ void parse_readme(const ::toml::table& proj,
     if (rd_it == proj.end()) return;
     ReadmeSpec spec;
     if (rd_it->second.is_string()) {
-        spec.path = rd_it->second.as_string().str;
+        spec.path = rd_it->second.as_string();
         spec.content_type = detect_ct_from_extension(spec.path);
     } else if (rd_it->second.is_table()) {
         const auto& rt = rd_it->second.as_table();
@@ -128,14 +128,14 @@ void parse_readme(const ::toml::table& proj,
             throw BuildBackendError(BuildBackendError::Kind::InvalidProjectMetadata,
                                     "`project.readme.file` must be specified as string");
         }
-        spec.path = file_it->second.as_string().str;
+        spec.path = file_it->second.as_string();
         std::optional<std::string> explicit_ct;
         if (auto ct_it = rt.find("content-type"); ct_it != rt.end() && ct_it->second.is_string()) {
-            explicit_ct = ct_it->second.as_string().str;
+            explicit_ct = ct_it->second.as_string();
         }
         spec.content_type = PyProjectMetadata::detect_content_type(spec.path, explicit_ct);
         if (auto cs_it = rt.find("charset"); cs_it != rt.end() && cs_it->second.is_string()) {
-            spec.charset = cs_it->second.as_string().str;
+            spec.charset = cs_it->second.as_string();
         }
     } else {
         throw BuildBackendError(BuildBackendError::Kind::InvalidProjectMetadata,
@@ -167,7 +167,7 @@ void parse_entry_point_tables(const ::toml::table& proj, PyProjectMetadata& meta
                 throw BuildBackendError(BuildBackendError::Kind::InvalidProjectMetadata,
                                         "`project.scripts." + k + "` must be a string");
             }
-            meta.scripts[k] = v.as_string().str;
+            meta.scripts[k] = v.as_string();
         }
     }
     if (auto gs_it = proj.find("gui-scripts"); gs_it != proj.end()) {
@@ -180,7 +180,7 @@ void parse_entry_point_tables(const ::toml::table& proj, PyProjectMetadata& meta
                 throw BuildBackendError(BuildBackendError::Kind::InvalidProjectMetadata,
                                         "`project.gui-scripts." + k + "` must be a string");
             }
-            meta.gui_scripts[k] = v.as_string().str;
+            meta.gui_scripts[k] = v.as_string();
         }
     }
     if (auto ep_it = proj.find("entry-points"); ep_it != proj.end()) {
@@ -199,7 +199,7 @@ void parse_entry_point_tables(const ::toml::table& proj, PyProjectMetadata& meta
                     throw BuildBackendError(BuildBackendError::Kind::InvalidProjectMetadata,
                                             "`project.entry-points." + grp + "." + ep_name + "` must be a string");
                 }
-                entries[ep_name] = ep_val.as_string().str;
+                entries[ep_name] = ep_val.as_string();
             }
             meta.entry_points[grp] = std::move(entries);
         }
@@ -275,7 +275,7 @@ PyProjectMetadata PyProjectMetadata::from_pyproject_toml(std::string_view conten
     // name & version
     if (auto name_it = proj.find("name"); name_it != proj.end() && name_it->second.is_string()) {
         try {
-            meta.name = yv::PackageName::parse(name_it->second.as_string().str);
+            meta.name = yv::PackageName::parse(name_it->second.as_string());
         } catch (const std::exception& e) {
             throw BuildBackendError(BuildBackendError::Kind::InvalidProjectMetadata,
                                     std::string("Invalid `project.name`: ") + e.what());
@@ -287,7 +287,7 @@ PyProjectMetadata PyProjectMetadata::from_pyproject_toml(std::string_view conten
 
     if (auto ver_it = proj.find("version"); ver_it != proj.end() && ver_it->second.is_string()) {
         try {
-            meta.version = yv::Version::parse(ver_it->second.as_string().str);
+            meta.version = yv::Version::parse(ver_it->second.as_string());
         } catch (const std::exception& e) {
             throw BuildBackendError(BuildBackendError::Kind::InvalidVersion,
                                     std::string("Invalid `project.version`: ") + e.what());
@@ -298,13 +298,13 @@ PyProjectMetadata PyProjectMetadata::from_pyproject_toml(std::string_view conten
     }
 
     if (auto desc_it = proj.find("description"); desc_it != proj.end() && desc_it->second.is_string()) {
-        meta.summary = desc_it->second.as_string().str;
+        meta.summary = desc_it->second.as_string();
     }
 
     parse_readme(proj, source_tree, meta.readme);
 
     if (auto rp_it = proj.find("requires-python"); rp_it != proj.end() && rp_it->second.is_string()) {
-        auto rp_str = rp_it->second.as_string().str;
+        auto rp_str = rp_it->second.as_string();
         try {
             (void)yv::VersionSpecifiers::parse(rp_str);
         } catch (const std::exception& e) {
@@ -316,14 +316,14 @@ PyProjectMetadata PyProjectMetadata::from_pyproject_toml(std::string_view conten
 
     if (auto lic_it = proj.find("license"); lic_it != proj.end()) {
         if (lic_it->second.is_string()) {
-            meta.license.spdx_expression = lic_it->second.as_string().str;
+            meta.license.spdx_expression = lic_it->second.as_string();
         } else if (lic_it->second.is_table()) {
             const auto& lt = lic_it->second.as_table();
             if (auto t_it = lt.find("text"); t_it != lt.end() && t_it->second.is_string()) {
-                meta.license.text = t_it->second.as_string().str;
+                meta.license.text = t_it->second.as_string();
             }
             if (auto f_it = lt.find("file"); f_it != lt.end() && f_it->second.is_string()) {
-                meta.license.file = f_it->second.as_string().str;
+                meta.license.file = f_it->second.as_string();
             }
         }
     }
@@ -355,7 +355,7 @@ PyProjectMetadata PyProjectMetadata::from_pyproject_toml(std::string_view conten
     }
     if (auto urls_it = proj.find("urls"); urls_it != proj.end() && urls_it->second.is_table()) {
         for (const auto& [k, v] : urls_it->second.as_table()) {
-            if (v.is_string()) meta.urls.emplace_back(k, v.as_string().str);
+            if (v.is_string()) meta.urls.emplace_back(k, v.as_string());
         }
     }
     if (auto dep_it = proj.find("dependencies"); dep_it != proj.end()) {
@@ -380,7 +380,7 @@ PyProjectMetadata PyProjectMetadata::from_pyproject_toml(std::string_view conten
             if (ec) continue;
             auto rel_generic = rel.generic_string();
             for (const auto& glob : meta.license_files_globs) {
-                if (glob.is_match(rel_generic)) {
+                if (glob.is_match(std::string_view(rel_generic))) {
                     discovered.push_back(rel);
                     break;
                 }

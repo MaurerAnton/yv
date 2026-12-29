@@ -206,7 +206,7 @@ std::variant<std::vector<PlatformTag>, PlatformError> compatible_platform_tags(c
                     "Invalid platform release and architecture `" + ra_str + "`: " + *err);
             }
             PlatformTag t;
-            t.release_arch = *parsed;
+            t.release_arch = std::get<ReleaseArch>(parsed);
             if (os.kind == Os::Kind::FreeBsd) t.kind = PlatformTagKind::FreeBsd;
             else if (os.kind == Os::Kind::NetBsd) t.kind = PlatformTagKind::NetBsd;
             else t.kind = PlatformTagKind::OpenBsd;
@@ -226,7 +226,7 @@ std::variant<std::vector<PlatformTag>, PlatformError> compatible_platform_tags(c
             }
             PlatformTag t;
             t.kind = (os.kind == Os::Kind::Dragonfly) ? PlatformTagKind::Dragonfly : PlatformTagKind::Haiku;
-            t.release_arch = *parsed;
+            t.release_arch = std::get<ReleaseArch>(parsed);
             result.push_back(t);
             return result;
         }
@@ -259,7 +259,7 @@ std::variant<std::vector<PlatformTag>, PlatformError> compatible_platform_tags(c
                     }
                     PlatformTag t;
                     t.kind = PlatformTagKind::Solaris;
-                    t.release_arch = *parsed;
+                    t.release_arch = std::get<ReleaseArch>(parsed);
                     result.push_back(t);
                     return result;
                 }
@@ -273,7 +273,7 @@ std::variant<std::vector<PlatformTag>, PlatformError> compatible_platform_tags(c
             }
             PlatformTag t;
             t.kind = PlatformTagKind::Illumos;
-            t.release_arch = *parsed;
+            t.release_arch = std::get<ReleaseArch>(parsed);
             result.push_back(t);
             return result;
         }

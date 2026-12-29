@@ -228,7 +228,7 @@ MockUploadCapture parse_multipart(const httplib::Request& req) {
         std::optional<std::string> filename;
         std::string part_content_type;
 
-        std::istringstream hss(std::string(hdr_block));
+        std::istringstream hss{std::string(hdr_block)};
         std::string line;
         while (std::getline(hss, line)) {
             if (!line.empty() && line.back() == '\r') {

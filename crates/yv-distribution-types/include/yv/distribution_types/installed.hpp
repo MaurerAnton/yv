@@ -175,6 +175,8 @@ class CachedDist {
 public:
     using Inner = std::variant<CachedRegistryDist, CachedDirectUrlDist>;
 
+    CachedDist() = default;
+
     /// Конструктор совместимости со старым API (path, kind, cached_at).
     CachedDist(std::string path,
                CachedDistKind kind,

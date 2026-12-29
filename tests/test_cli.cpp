@@ -259,7 +259,7 @@ void test_python_and_misc_commands() {
         auto r = run_parse({"yv", "python", "install", "3.12", "--default"});
         CHECK(r.ok);
         const auto* a = yv::cli::get_if<yv::cli::PythonInstallArgs>(r.value);
-        CHECK(a && a->version.size() == 1 && a->default);
+        CHECK(a && a->version.size() == 1 && a->default_);
     }
     {
         auto r = run_parse({"yv", "python", "find", "3.11"});

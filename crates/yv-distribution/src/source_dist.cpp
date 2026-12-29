@@ -73,7 +73,7 @@ std::optional<yv::cache_info::CacheInfo> SourceDistBuilder::compute_path_cache_i
 
 fs::path SourceDistBuilder::cache_link_path(const SourceDist& sdist) const {
     std::string pkg = sdist.name().value_or("unknown");
-    yv::cache::CacheKeyHasher h;
+    yv::cache_key::CacheKeyHasher h;
     h.write_str(sdist.cache_key());
     std::string digest = yv::cache_key::u64_to_le_hex(h.finish());
     return cache_.bucket(yv::cache::CacheBucket::SourceDistributions) /

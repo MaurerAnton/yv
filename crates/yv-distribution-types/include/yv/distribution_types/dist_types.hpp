@@ -110,6 +110,11 @@ struct RegistryBuiltDist {
     const RegistryBuiltWheel& best_wheel() const { return wheels[best_wheel_index]; }
     std::size_t wheel_count() const noexcept { return wheels.size(); }
     bool has_sdist() const noexcept { return sdist.has_value(); }
+    std::string cache_key() const {
+        return (!wheels.empty() && best_wheel_index < wheels.size())
+            ? wheels[best_wheel_index].cache_key()
+            : std::string{};
+    }
     bool operator==(const RegistryBuiltDist&) const = default;
 };
 
@@ -253,6 +258,7 @@ struct PathSourceDist {
     std::optional<yv::VersionSpecifiers> requires_python;
     std::optional<yv::cache_info::CacheInfo> cache_info;
 
+    std::string cache_key() const { return !url.empty() ? url : install_path; }
     std::string to_string() const;
     bool operator==(const PathSourceDist&) const = default;
 };

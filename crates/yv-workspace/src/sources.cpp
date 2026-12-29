@@ -31,7 +31,7 @@ std::vector<std::string> read_string_array(const ::toml::value& v, std::string_v
         if (!elem.is_string()) {
             throw std::runtime_error("Expected string element in `" + std::string(key) + "`");
         }
-        out.push_back(elem.as_string().str);
+        out.push_back(elem.as_string());
     }
     return out;
 }
@@ -51,7 +51,7 @@ std::vector<Requirement> read_requirements(const ::toml::value& v, std::string_v
 Index parse_index_entry(const ::toml::value& val) {
     Index idx;
     if (val.is_string()) {
-        idx.url = val.as_string().str;
+        idx.url = val.as_string();
         if (!has_supported_scheme(idx.url)) {
             throw std::runtime_error("Invalid index URL: `" + idx.url + "`");
         }
@@ -62,18 +62,18 @@ Index parse_index_entry(const ::toml::value& val) {
     }
     const auto& tbl = val.as_table();
     if (auto it = tbl.find("url"); it != tbl.end() && it->second.is_string()) {
-        idx.url = it->second.as_string().str;
+        idx.url = it->second.as_string();
         if (!has_supported_scheme(idx.url)) {
             throw std::runtime_error("Invalid index URL: `" + idx.url + "`");
         }
     } else if (auto nit = tbl.find("name"); nit != tbl.end() && nit->second.is_string() &&
-               nit->second.as_string().str == "pypi") {
+               nit->second.as_string() == "pypi") {
         idx.url = "https://pypi.org/simple";
     } else {
         throw std::runtime_error("Expected `url` in `tool.uv.index` table");
     }
     if (auto it = tbl.find("name"); it != tbl.end() && it->second.is_string()) {
-        idx.name = it->second.as_string().str;
+        idx.name = it->second.as_string();
     }
     if (auto it = tbl.find("default"); it != tbl.end() && it->second.is_boolean()) {
         idx.default_index = it->second.as_boolean();
@@ -82,10 +82,10 @@ Index parse_index_entry(const ::toml::value& val) {
         idx.explicit_index = it->second.as_boolean();
     }
     if (auto it = tbl.find("format"); it != tbl.end() && it->second.is_string()) {
-        idx.format = it->second.as_string().str;
+        idx.format = it->second.as_string();
     }
     if (auto it = tbl.find("publish-url"); it != tbl.end() && it->second.is_string()) {
-        idx.publish_url = it->second.as_string().str;
+        idx.publish_url = it->second.as_string();
     }
     return idx;
 }
@@ -93,7 +93,7 @@ Index parse_index_entry(const ::toml::value& val) {
 // Разобрать список целей для `no-binary` / `no-build`.
 std::vector<std::string> parse_disallowed_targets(const ::toml::value& v) {
     if (v.is_string()) {
-        return {v.as_string().str};
+        return {v.as_string()};
     }
     return read_string_array(v, "no-binary/no-build");
 }
@@ -129,7 +129,7 @@ ToolUv ToolUv::from_toml_table(const ::toml::value& table, std::string_view sect
     };
     auto get_str = [&](std::string_view k) -> std::optional<std::string> {
         if (auto it = t.find(std::string(k)); it != t.end() && it->second.is_string()) {
-            return it->second.as_string().str;
+            return it->second.as_string();
         }
         return std::nullopt;
     };
@@ -148,7 +148,7 @@ ToolUv ToolUv::from_toml_table(const ::toml::value& table, std::string_view sect
     uv.publish_url = get_str("publish-url");
 
     if (auto it = t.find("default-groups"); it != t.end()) {
-        if (it->second.is_string() && it->second.as_string().str == "all") {
+        if (it->second.is_string() && it->second.as_string() == "all") {
             uv.default_groups = DefaultGroups::all();
         } else if (it->second.is_array()) {
             std::vector<GroupName> groups;
@@ -219,7 +219,7 @@ ToolUv ToolUv::from_toml_table(const ::toml::value& table, std::string_view sect
                 std::vector<yv::pypi::ConflictItem> items;
                 for (const auto& item_val : set_val.as_array()) {
                     if (!item_val.is_string()) continue;
-                    std::string s = item_val.as_string().str;
+                    std::string s = item_val.as_string();
                     if (s.rfind("extra:", 0) == 0) {
                         items.push_back(yv::pypi::ConflictItem::make_extra(
                             pkg, ExtraName::parse(s.substr(6))));
@@ -261,10 +261,10 @@ ToolUv ToolUv::from_toml_table(const ::toml::value& table, std::string_view sect
         yv::build_backend::BuildBackendSettings bb;
         const auto& bt = it->second.as_table();
         if (auto mn = bt.find("module-name"); mn != bt.end() && mn->second.is_string()) {
-            bb.module_name = mn->second.as_string().str;
+            bb.module_name = mn->second.as_string();
         }
         if (auto mr = bt.find("module-root"); mr != bt.end() && mr->second.is_string()) {
-            bb.module_root = mr->second.as_string().str;
+            bb.module_root = mr->second.as_string();
         }
         if (auto de = bt.find("default-excludes"); de != bt.end() && de->second.is_boolean()) {
             bb.default_excludes = de->second.as_boolean();
@@ -273,7 +273,7 @@ ToolUv ToolUv::from_toml_table(const ::toml::value& table, std::string_view sect
             bb.namespace_pkg = ns->second.as_boolean();
         }
         if (auto bd = bt.find("built-data"); bd != bt.end() && bd->second.is_string()) {
-            bb.built_data = bd->second.as_string().str;
+            bb.built_data = bd->second.as_string();
         }
         auto read_globs = [&](std::string_view k, std::vector<yv::globfilter::PortableGlob>& dst) {
             if (auto g = bt.find(std::string(k)); g != bt.end()) {
@@ -291,7 +291,7 @@ ToolUv ToolUv::from_toml_table(const ::toml::value& table, std::string_view sect
         for (const char* scheme : {"purelib", "platlib", "headers", "scripts", "data"}) {
             if (auto d = bt.find(scheme); d != bt.end() && d->second.is_string()) {
                 if (auto parsed = yv::build_backend::parse_data_scheme(scheme)) {
-                    bb.data_dirs[*parsed] = d->second.as_string().str;
+                    bb.data_dirs[*parsed] = d->second.as_string();
                 }
             }
         }

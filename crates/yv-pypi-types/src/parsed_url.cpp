@@ -136,7 +136,7 @@ std::variant<ParsedUrl, ParsedUrlError> ParsedUrl::try_from(const DisplaySafeUrl
         }
         ParsedGitUrl git_entry;
         git_entry.url = std::get<yv::git::GitUrl>(git_res);
-        git_entry.install_path = {};
+        git_entry.install_path.clear();
         return ParsedUrl(std::move(git_entry));
     }
 
@@ -177,7 +177,7 @@ std::variant<ParsedUrl, ParsedUrlError> ParsedUrl::try_from(const DisplaySafeUrl
         }
 
         // Файл/архив.
-        auto ext_res = yv::filename::DistExtension::from_path(local_str);
+        auto ext_res = yv::filename::DistExtension::from_path(std::string_view(local_str));
         if (std::holds_alternative<std::string>(ext_res)) {
             return ParsedUrlError(
                 ParsedUrlError::Kind::MissingExtensionPath,

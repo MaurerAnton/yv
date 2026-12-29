@@ -136,11 +136,11 @@ struct RecursiveParser {
 
     void record_entry(RequirementEntry entry, bool editable, bool is_constraint) {
         if (is_constraint) {
-            result.constraints_.push_back(std::move(entry));
+            result.constraints_mut().push_back(std::move(entry));
         } else if (editable) {
-            result.editables_.push_back(std::move(entry));
+            result.editables_mut().push_back(std::move(entry));
         } else {
-            result.requirements_.push_back(std::move(entry));
+            result.requirements_mut().push_back(std::move(entry));
         }
     }
 
@@ -320,59 +320,59 @@ struct RecursiveParser {
                     RequirementsTxtParserError::Kind::InvalidOption,
                     "Missing URL for `" + key + "`", file_path, line_no, column);
             }
-            result.pip_options_.index_url = value;
+            result.pip_options_mut().index_url = value;
         } else if (key == "--extra-index-url") {
             if (value.empty()) {
                 throw RequirementsTxtParserError(
                     RequirementsTxtParserError::Kind::InvalidOption,
                     "Missing URL for `--extra-index-url`", file_path, line_no, column);
             }
-            result.pip_options_.extra_index_urls.push_back(value);
+            result.pip_options_mut().extra_index_urls.push_back(value);
         } else if (key == "--no-index") {
-            result.pip_options_.no_index = true;
+            result.pip_options_mut().no_index = true;
         } else if (key == "--find-links" || key == "-f") {
             if (value.empty()) {
                 throw RequirementsTxtParserError(
                     RequirementsTxtParserError::Kind::InvalidOption,
                     "Missing value for `" + key + "`", file_path, line_no, column);
             }
-            result.pip_options_.find_links.push_back(value);
+            result.pip_options_mut().find_links.push_back(value);
         } else if (key == "--trusted-host") {
-            result.pip_options_.trusted_hosts.push_back(value);
+            result.pip_options_mut().trusted_hosts.push_back(value);
         } else if (key == "--pre") {
-            result.pip_options_.pre = true;
+            result.pip_options_mut().pre = true;
         } else if (key == "--no-deps") {
-            result.pip_options_.no_deps = true;
+            result.pip_options_mut().no_deps = true;
         } else if (key == "--require-hashes") {
-            result.pip_options_.require_hashes = true;
+            result.pip_options_mut().require_hashes = true;
         } else if (key == "--no-cache-dir") {
-            result.pip_options_.no_cache_dir = true;
+            result.pip_options_mut().no_cache_dir = true;
         } else if (key == "--system") {
-            result.pip_options_.system = true;
+            result.pip_options_mut().system = true;
         } else if (key == "--break-system-packages") {
-            result.pip_options_.break_system_packages = true;
+            result.pip_options_mut().break_system_packages = true;
         } else if (key == "--only-binary") {
             if (value.empty()) {
                 throw RequirementsTxtParserError(
                     RequirementsTxtParserError::Kind::InvalidOption,
                     "Missing value for `--only-binary`", file_path, line_no, column);
             }
-            result.pip_options_.only_binary = value;
+            result.pip_options_mut().only_binary = value;
         } else if (key == "--no-binary") {
             if (value.empty()) {
                 throw RequirementsTxtParserError(
                     RequirementsTxtParserError::Kind::InvalidOption,
                     "Missing value for `--no-binary`", file_path, line_no, column);
             }
-            result.pip_options_.no_binary = value;
+            result.pip_options_mut().no_binary = value;
         } else if (key == "--python-version") {
-            result.pip_options_.python_version = value;
+            result.pip_options_mut().python_version = value;
         } else if (key == "--platform") {
-            result.pip_options_.platform = value;
+            result.pip_options_mut().platform = value;
         } else if (key == "--implementation") {
-            result.pip_options_.implementation = value;
+            result.pip_options_mut().implementation = value;
         } else if (key == "--abi") {
-            result.pip_options_.abi = value;
+            result.pip_options_mut().abi = value;
         } else if (key == "--hash") {
             if (!parse_hash_option(value)) {
                 throw RequirementsTxtParserError(

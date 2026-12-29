@@ -14,10 +14,7 @@ int cmd_python_find(const std::vector<std::string>& args) {
     }
 
     yv::python::PythonManager mgr;
-    yv::python::PythonRequest req;
-    if (!version_spec.empty()) {
-        req.version_spec = version_spec;
-    }
+    yv::python::LegacyPythonRequest req(version_spec);
 
     auto result = mgr.find(req);
     if (result) {

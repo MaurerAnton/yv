@@ -102,7 +102,7 @@ enum class RefreshKind { None, All, Packages };
 /// Политика обновления записей кэша.
 struct Refresh {
     RefreshKind kind{RefreshKind::None};
-    std::vector<std::string> packages;
+    std::vector<std::string> package_list;
     std::vector<fs::path> paths;
     std::set<std::string> package_set;
     Timestamp timestamp{Timestamp::now()};
@@ -130,7 +130,7 @@ struct Refresh {
         for (const auto& pkg : pkgs) {
             r.package_set.insert(pkg);
         }
-        r.packages = std::move(pkgs);
+        r.package_list = std::move(pkgs);
         r.paths = std::move(p);
         return r;
     }
@@ -238,12 +238,12 @@ enum class CacheBucket {
     Python,
     Binaries,
     Osv,
+    Http,
     // Совместимые псевдонимы/расширения из предыдущих версий
     BuiltWheels,
     SourceDist,
     Interpreters = Interpreter,
     Audit = Osv,
-    Http,
     Bin = Binaries,
 };
 
@@ -435,10 +435,10 @@ public:
 
     /// Shard и entry внутри корзины.
     CacheShard shard(CacheBucket bucket, const fs::path& dir) const {
-        return CacheShard(bucket(bucket) / dir);
+        return CacheShard(this->bucket(bucket) / dir);
     }
     CacheEntry entry(CacheBucket bucket, const fs::path& dir, const fs::path& file) const {
-        return CacheEntry(bucket(bucket) / dir, file);
+        return CacheEntry(this->bucket(bucket) / dir, file);
     }
 
     /// Путь архива в archive-v0.

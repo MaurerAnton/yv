@@ -9,5 +9,6 @@ target_link_libraries(yv_bin_install PUBLIC
     yv_platform
     yv_redacted
     yv_static
+    yv_version
     CURL::libcurl
 )

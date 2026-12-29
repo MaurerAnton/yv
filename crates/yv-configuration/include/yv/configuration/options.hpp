@@ -89,7 +89,8 @@ struct NoBinary {
     NoBinaryKind kind{NoBinaryKind::None};
     std::vector<yv::PackageName> packages;
 
-    NoBinary() = default;
+    NoBinary(NoBinaryKind k = NoBinaryKind::None, std::vector<yv::PackageName> pkgs = {})
+        : kind(k), packages(std::move(pkgs)) {}
     static NoBinary none() { return NoBinary{NoBinaryKind::None, {}}; }
     static NoBinary all() { return NoBinary{NoBinaryKind::All, {}}; }
     static NoBinary from_packages(std::vector<yv::PackageName> pkgs) {
@@ -116,7 +117,8 @@ struct NoBuild {
     NoBuildKind kind{NoBuildKind::None};
     std::vector<yv::PackageName> packages;
 
-    NoBuild() = default;
+    NoBuild(NoBuildKind k = NoBuildKind::None, std::vector<yv::PackageName> pkgs = {})
+        : kind(k), packages(std::move(pkgs)) {}
     static NoBuild none() { return NoBuild{NoBuildKind::None, {}}; }
     static NoBuild all() { return NoBuild{NoBuildKind::All, {}}; }
     static NoBuild from_packages(std::vector<yv::PackageName> pkgs) {
@@ -147,7 +149,8 @@ struct Reinstall {
     ReinstallKind kind{ReinstallKind::None};
     std::vector<yv::PackageName> packages;
 
-    Reinstall() = default;
+    Reinstall(ReinstallKind k = ReinstallKind::None, std::vector<yv::PackageName> pkgs = {})
+        : kind(k), packages(std::move(pkgs)) {}
     static Reinstall none() { return Reinstall{ReinstallKind::None, {}}; }
     static Reinstall all() { return Reinstall{ReinstallKind::All, {}}; }
     static Reinstall from_packages(std::vector<yv::PackageName> pkgs) {
@@ -169,7 +172,8 @@ struct Upgrade {
     UpgradeKind kind{UpgradeKind::None};
     std::vector<yv::PackageName> packages;
 
-    Upgrade() = default;
+    Upgrade(UpgradeKind k = UpgradeKind::None, std::vector<yv::PackageName> pkgs = {})
+        : kind(k), packages(std::move(pkgs)) {}
     static Upgrade none() { return Upgrade{UpgradeKind::None, {}}; }
     static Upgrade all() { return Upgrade{UpgradeKind::All, {}}; }
     static Upgrade from_packages(std::vector<yv::PackageName> pkgs) {

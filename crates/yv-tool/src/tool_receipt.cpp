@@ -65,7 +65,7 @@ std::optional<std::string> read_opt_string(const toml::value& tbl,
         it = t.find(std::string(key2));
     }
     if (it == t.end()) return std::nullopt;
-    if (it->second.is_string()) return it->second.as_string().str;
+    if (it->second.is_string()) return it->second.as_string();
     return std::nullopt;
 }
 
@@ -78,23 +78,23 @@ std::vector<std::string> read_string_array(const toml::value& tbl, std::string_v
     if (it == t.end() || !it->second.is_array()) return result;
     for (const auto& elem : it->second.as_array()) {
         if (elem.is_string()) {
-            result.push_back(elem.as_string().str);
+            result.push_back(elem.as_string());
         } else if (elem.is_table()) {
             const auto& et = elem.as_table();
             auto name_it = et.find("name");
             if (name_it != et.end() && name_it->second.is_string()) {
-                std::string req = name_it->second.as_string().str;
+                std::string req = name_it->second.as_string();
                 auto extras_it = et.find("extras");
                 if (extras_it != et.end() && extras_it->second.is_array()) {
                     for (const auto& e : extras_it->second.as_array()) {
                         if (e.is_string()) {
-                            req += "[" + e.as_string().str + "]";
+                            req += "[" + e.as_string() + "]";
                         }
                     }
                 }
                 auto spec_it = et.find("specifier");
                 if (spec_it != et.end() && spec_it->second.is_string()) {
-                    req += spec_it->second.as_string().str;
+                    req += spec_it->second.as_string();
                 }
                 result.push_back(std::move(req));
             }
@@ -116,16 +116,16 @@ std::vector<ToolEntrypoint> read_entrypoints(const toml::value& tbl) {
         ToolEntrypoint ep;
         auto name_it = et.find("name");
         if (name_it != et.end() && name_it->second.is_string()) {
-            ep.name = name_it->second.as_string().str;
+            ep.name = name_it->second.as_string();
         }
         auto ip_it = et.find("install-path");
         if (ip_it == et.end()) ip_it = et.find("install_path");
         if (ip_it != et.end() && ip_it->second.is_string()) {
-            ep.install_path = std::filesystem::path(ip_it->second.as_string().str);
+            ep.install_path = std::filesystem::path(ip_it->second.as_string());
         }
         auto from_it = et.find("from");
         if (from_it != et.end() && from_it->second.is_string()) {
-            ep.from = from_it->second.as_string().str;
+            ep.from = from_it->second.as_string();
         }
         eps.push_back(std::move(ep));
     }

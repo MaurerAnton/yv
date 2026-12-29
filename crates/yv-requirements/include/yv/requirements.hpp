@@ -193,6 +193,11 @@ public:
     std::size_t size() const noexcept { return requirements_.size(); }
     bool is_empty() const noexcept { return requirements_.empty(); }
 
+    std::vector<yv::dist::Requirement>& constraints_mut() noexcept { return constraints_; }
+    std::vector<yv::dist::Requirement>& overrides_mut() noexcept { return overrides_; }
+    std::optional<yv::PackageName>& project_mut() noexcept { return project_; }
+    requirements_txt::PipOptions& pip_options_mut() noexcept { return pip_options_; }
+
 private:
     std::vector<yv::dist::Requirement> requirements_;
     std::vector<yv::dist::Requirement> constraints_;

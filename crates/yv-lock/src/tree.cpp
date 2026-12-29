@@ -1,5 +1,6 @@
 // Рендеринг дерева зависимостей (`yv tree` / `uv tree`).
 
+#include "yv/lock/operations.hpp"
 #include "yv/lock/tree.hpp"
 
 #include <algorithm>
@@ -233,8 +234,8 @@ struct TreeBuilder {
                 // Если локальных пакетов нет, верхние узлы — те, на которые никто не ссылается.
                 for (const auto& pkg : lock.packages) {
                     if (!pkg_passes_env(pkg)) continue;
-                    const auto& rev = rev_edges[&pkg];
-                    if (rev.empty()) roots.push_back(&pkg);
+                    auto it_rev = rev_edges.find(&pkg);
+                    if (it_rev == rev_edges.end() || it_rev->second.empty()) roots.push_back(&pkg);
                 }
             }
         } else {
@@ -242,8 +243,8 @@ struct TreeBuilder {
             // либо если таковых нет — все пакеты.
             for (const auto& pkg : lock.packages) {
                 if (!pkg_passes_env(pkg)) continue;
-                const auto& fwd = fwd_edges[&pkg];
-                if (fwd.empty()) roots.push_back(&pkg);
+                auto it_fwd = fwd_edges.find(&pkg);
+                if (it_fwd == fwd_edges.end() || it_fwd->second.empty()) roots.push_back(&pkg);
             }
             if (roots.empty()) {
                 for (const auto& pkg : lock.packages) {
@@ -271,7 +272,7 @@ struct TreeBuilder {
                      std::unordered_set<std::string>& expanded,
                      std::set<const Package*>& ancestors,
                      bool& truncated) const {
-        const std::string key = package_cache_key(*pkg);
+        const std::string key = yv::lock::package_cache_key(*pkg);
         const auto& children = opt.invert ? rev_edges.at(pkg) : fwd_edges.at(pkg);
 
         // Проверка дедупликации и отсечения по глубине

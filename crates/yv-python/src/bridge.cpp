@@ -1,6 +1,7 @@
 // yv-python: мост между обратно совместимым фасадом PythonManager и новыми крейтами
 // (yv_python_interpreter, yv_python_managed, yv_python_discovery)
 
+#include "yv/python.hpp"
 #include "yv/python_discovery.hpp"
 #include "yv/python_interpreter.hpp"
 #include "yv/python_managed.hpp"
@@ -10,6 +11,7 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace yv::python::bridge {

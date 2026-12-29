@@ -31,6 +31,28 @@ fs::path normalize_abs(const fs::path& p) {
     return abs.lexically_normal();
 }
 
+// Скомпилировать glob-паттерны воркспейса.
+std::vector<yv::globfilter::PortableGlob> compile_globs(const std::vector<std::string>& raw) {
+    std::vector<yv::globfilter::PortableGlob> out;
+    out.reserve(raw.size());
+    for (const auto& pat : raw) {
+        try {
+            out.push_back(yv::globfilter::PortableGlob::parse(
+                pat, yv::globfilter::PortableGlobParser::Uv));
+        } catch (...) {
+        }
+    }
+    return out;
+}
+
+// Проверить совпадение относительного пути хотя бы с одним glob-паттерном.
+bool matches_any(const std::vector<yv::globfilter::PortableGlob>& globs, std::string_view rel) {
+    for (const auto& g : globs) {
+        if (g.is_match(rel)) return true;
+    }
+    return false;
+}
+
 // Заполнить устаревший `WorkspaceMember` из богатого `PackageMember`.
 WorkspaceMember make_legacy_member(const PackageMember& pkg, const fs::path& ws_root) {
     WorkspaceMember lm;

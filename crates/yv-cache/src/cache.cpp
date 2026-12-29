@@ -50,7 +50,7 @@ Refresh Refresh::packages(const std::set<std::string>& pkgs, std::vector<fs::pat
     Refresh r;
     r.kind = RefreshKind::Packages;
     r.package_set = pkgs;
-    r.packages.assign(pkgs.begin(), pkgs.end());
+    r.package_list.assign(pkgs.begin(), pkgs.end());
     r.paths = std::move(p);
     r.timestamp = ts;
     return r;
@@ -89,13 +89,13 @@ Refresh Refresh::combine(const Refresh& other) const {
         return r;
     }
     // Обе Packages: объединяем
-    std::vector<std::string> merged_pkgs = packages;
-    merged_pkgs.insert(merged_pkgs.end(), other.packages.begin(), other.packages.end());
+    std::vector<std::string> merged_pkgs = package_list;
+    merged_pkgs.insert(merged_pkgs.end(), other.package_list.begin(), other.package_list.end());
     std::vector<fs::path> merged_paths = paths;
     merged_paths.insert(merged_paths.end(), other.paths.begin(), other.paths.end());
     Refresh r;
     r.kind = RefreshKind::Packages;
-    r.packages = std::move(merged_pkgs);
+    r.package_list = std::move(merged_pkgs);
     r.package_set = package_set;
     r.package_set.insert(other.package_set.begin(), other.package_set.end());
     r.paths = std::move(merged_paths);
@@ -135,8 +135,7 @@ std::string_view to_str(CacheBucket b) {
         case CacheBucket::SourceDist: return "sdists-v11";
         case CacheBucket::FlatIndex: return "flat-index-v7";
         case CacheBucket::Git: return "git-v2";
-        case CacheBucket::Interpreter:
-        case CacheBucket::Interpreters: return "interpreter-v6";
+        case CacheBucket::Interpreter: return "interpreter-v6";
         case CacheBucket::Simple: return "simple-v28";
         case CacheBucket::Archive: return "archive-v0";
         case CacheBucket::ArchiveMetadata: return "archive-metadata-v0";
@@ -145,10 +144,8 @@ std::string_view to_str(CacheBucket b) {
         case CacheBucket::BuiltWheels: return "builds-v0";
         case CacheBucket::Environments: return "environments-v2";
         case CacheBucket::Python: return "python-v1";
-        case CacheBucket::Binaries:
-        case CacheBucket::Bin: return "binaries-v0";
-        case CacheBucket::Osv:
-        case CacheBucket::Audit: return "osv-v1";
+        case CacheBucket::Binaries: return "binaries-v0";
+        case CacheBucket::Osv: return "osv-v1";
         case CacheBucket::Http: return "http-v1";
     }
     return "unknown";
@@ -214,7 +211,7 @@ WheelCache WheelCache::from_url(WheelCacheKind k, const std::string& url) {
     switch (k) {
         case WheelCacheKind::Pypi: return pypi();
         case WheelCacheKind::Index: return index(std::move(digest));
-        case WheelCacheKind::Url: return url(std::move(digest));
+        case WheelCacheKind::Url: return WheelCache::url(std::move(digest));
         case WheelCacheKind::Path: return path(std::move(digest));
         case WheelCacheKind::Editable: return editable(std::move(digest));
         case WheelCacheKind::Git: return git(std::move(digest), "");
@@ -625,7 +622,7 @@ Removal Cache::remove(std::string_view name, CleanReporter& reporter) {
                     it.disable_recursion_pending();
                     continue;
                 }
-                if (it->depth() > 2) {
+                if (it.depth() > 2) {
                     if (it->is_directory()) it.disable_recursion_pending();
                     continue;
                 }

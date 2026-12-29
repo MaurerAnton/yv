@@ -57,7 +57,7 @@ bool is_unclosed_trailing(std::string_view line) noexcept {
 /// Прочитать строковое значение из TOML-узла.
 std::optional<std::string> toml_as_string(const ::toml::value& v) {
     if (v.is_string()) {
-        return v.as_string().str;
+        return v.as_string();
     }
     return std::nullopt;
 }
@@ -68,7 +68,7 @@ std::vector<std::string> toml_as_string_array(const ::toml::value& v) {
     if (v.is_array()) {
         for (const auto& item : v.as_array()) {
             if (item.is_string()) {
-                out.push_back(item.as_string().str);
+                out.push_back(item.as_string());
             }
         }
     }
@@ -78,7 +78,7 @@ std::vector<std::string> toml_as_string_array(const ::toml::value& v) {
 /// Преобразовать TOML-значение в компактное TOML-представление для tool_uv_raw.
 std::string serialize_toml_value(const ::toml::value& v) {
     if (v.is_string()) {
-        return "\"" + v.as_string().str + "\"";
+        return "\"" + v.as_string() + "\"";
     }
     if (v.is_integer()) {
         return std::to_string(v.as_integer());
@@ -348,8 +348,8 @@ Pep723Result<Pep723Metadata> parse_metadata_toml(std::string_view raw_toml,
                     Pep723ErrorKind::InvalidToml,
                     "Failed to parse `requires-python`: expected a string");
             }
-            meta.python_version = rp.as_string().str;
-            meta.requires_python = rp.as_string().str;
+            meta.python_version = rp.as_string();
+            meta.requires_python = rp.as_string();
         }
 
         // [tool.uv]
@@ -381,7 +381,7 @@ Pep723Result<Pep723Metadata> parse_metadata_toml(std::string_view raw_toml,
                                             if (u.has_value()) meta.index_urls.push_back(*u);
                                         }
                                     } else if (item.is_string()) {
-                                        meta.index_urls.push_back(item.as_string().str);
+                                        meta.index_urls.push_back(item.as_string());
                                     }
                                 }
                             }

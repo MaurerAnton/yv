@@ -70,6 +70,8 @@ enum class PortableGlobParser {
 /// Скомпилированный портируемый glob-паттерн (поддерживает *, ?, **, [...], {a,b}, экранирование).
 class PortableGlob {
 public:
+    struct Impl;
+
     PortableGlob() = default;
 
     /// Разобрать и проверить glob по правилам PEP 639 / uv.
@@ -80,17 +82,17 @@ public:
 
     /// Проверить, соответствует ли путь `path` всему паттерну.
     bool is_match(std::string_view path) const;
+    bool is_match(const std::string& path) const { return is_match(std::string_view(path)); }
 
     /// Проверить, соответствует ли путь `path` (используя std::filesystem::path).
     bool is_match(const std::filesystem::path& path) const {
-        return is_match(path.generic_string());
+        return is_match(std::string_view(path.generic_string()));
     }
 
     /// Проверить, может ли паттерн соответствовать потомку каталога `dir_path`.
     bool can_match_descendant(std::string_view dir_path) const;
 
 private:
-    struct Impl;
     std::string pattern_;
     std::shared_ptr<const Impl> impl_;
 };
@@ -113,20 +115,23 @@ public:
 
     /// Соответствует ли файл хотя бы одному полному глобу.
     bool match_file(std::string_view path) const;
+    bool match_file(const std::string& path) const { return match_file(std::string_view(path)); }
     bool match_file(const std::filesystem::path& path) const {
-        return match_file(path.generic_string());
+        return match_file(std::string_view(path.generic_string()));
     }
 
     /// Соответствует ли путь (файл/каталог/симлинк) хотя бы одному глобу или содержит потенциальные совпадения.
     bool match_path(std::string_view path, bool is_dir) const;
+    bool match_path(const std::string& path, bool is_dir) const { return match_path(std::string_view(path), is_dir); }
     bool match_path(const std::filesystem::path& path, bool is_dir) const {
-        return match_path(path.generic_string(), is_dir);
+        return match_path(std::string_view(path.generic_string()), is_dir);
     }
 
     /// Может ли каталог или любой его потомок соответствовать хотя бы одному глобу.
     bool match_directory(std::string_view path) const;
+    bool match_directory(const std::string& path) const { return match_directory(std::string_view(path)); }
     bool match_directory(const std::filesystem::path& path) const {
-        return match_directory(path.generic_string());
+        return match_directory(std::string_view(path.generic_string()));
     }
 
     /// Количество паттернов в фильтре.

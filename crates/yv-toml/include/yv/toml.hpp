@@ -14,7 +14,8 @@ inline ::toml::value parse(std::string_view source) {
 
 /// Разобрать TOML-документ с именем файла для диагностики.
 inline ::toml::value parse(std::string_view source, std::string_view filename) {
-    return ::toml::parse_str(std::string(source), std::string(filename));
+    std::istringstream iss{std::string(source)};
+    return ::toml::parse(iss, std::string(filename));
 }
 
 /// Разобрать TOML-файл с диска.

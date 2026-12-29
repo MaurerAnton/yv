@@ -3,6 +3,7 @@
 
 #include "yv/build_frontend/source_build.hpp"
 
+#include "yv/cache.hpp"
 #include "yv/fs.hpp"
 
 #include <nlohmann/json.hpp>
@@ -21,7 +22,8 @@ namespace {
 bool contains_require(const std::vector<yv::Requirement>& list, const yv::Requirement& cand) {
     for (const auto& r : list) {
         if (r.name == cand.name && r.extras == cand.extras &&
-            r.version_spec == cand.version_spec) {
+            r.version_spec.has_value() == cand.version_spec.has_value() &&
+            (!r.version_spec.has_value() || r.version_spec->to_string() == cand.version_spec->to_string())) {
             return true;
         }
     }
@@ -201,8 +203,8 @@ std::variant<std::monostate, BuildFrontendError> SourceBuild::setup_with_config(
         }
     }
 
-    if (!config_.requires.empty() && !options_.skip_dependency_check && install_requires_) {
-        if (auto err = install_dynamic_requires(config_.requires)) {
+    if (!config_.requires_.empty() && !options_.skip_dependency_check && install_requires_) {
+        if (auto err = install_dynamic_requires(config_.requires_)) {
             return *err;
         }
     }
@@ -230,7 +232,7 @@ SourceBuild::get_requires_for_build_wheel() {
     if (auto* reqs = std::get_if<std::vector<yv::Requirement>>(&res)) {
         std::vector<yv::Requirement> extra;
         for (const auto& r : *reqs) {
-            if (!contains_require(config_.requires, r)) extra.push_back(r);
+            if (!contains_require(config_.requires_, r)) extra.push_back(r);
         }
         if (auto err = install_dynamic_requires(extra)) {
             return *err;
@@ -254,7 +256,7 @@ SourceBuild::get_requires_for_build_sdist() {
     if (auto* reqs = std::get_if<std::vector<yv::Requirement>>(&res)) {
         std::vector<yv::Requirement> extra;
         for (const auto& r : *reqs) {
-            if (!contains_require(config_.requires, r)) extra.push_back(r);
+            if (!contains_require(config_.requires_, r)) extra.push_back(r);
         }
         if (auto err = install_dynamic_requires(extra)) {
             return *err;
@@ -278,7 +280,7 @@ SourceBuild::get_requires_for_build_editable() {
     if (auto* reqs = std::get_if<std::vector<yv::Requirement>>(&res)) {
         std::vector<yv::Requirement> extra;
         for (const auto& r : *reqs) {
-            if (!contains_require(config_.requires, r)) extra.push_back(r);
+            if (!contains_require(config_.requires_, r)) extra.push_back(r);
         }
         if (auto err = install_dynamic_requires(extra)) {
             return *err;

@@ -355,7 +355,7 @@ Workspace Workspace::discover(const fs::path& path, const DiscoveryOptions& opti
                     ++it;
                     continue;
                 }
-                if (glob.is_match(rel_gen)) {
+                if (glob.is_match(std::string_view(rel_gen))) {
                     fs::path pp = entry.path() / "pyproject.toml";
                     if (fs::exists(pp, entry_ec) && fs::is_regular_file(pp, entry_ec)) {
                         add_package(entry.path(), entry.path() == ws_root, pattern);

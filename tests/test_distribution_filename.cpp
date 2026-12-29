@@ -61,7 +61,7 @@ void test_variant_label() {
 
 void test_extensions() {
     auto check_src = [](const char* path, SourceDistExtension expected) {
-        auto r = parse_source_dist_extension(path);
+        auto r = parse_source_dist_extension(std::string_view(path));
         assert(std::holds_alternative<SourceDistExtension>(r));
         assert(std::get<SourceDistExtension>(r) == expected);
     };
@@ -80,16 +80,16 @@ void test_extensions() {
     check_src("foo-1.0.zip", SourceDistExtension::Zip);
 
     // .gz без .tar не считается sdist
-    assert(std::holds_alternative<std::string>(parse_source_dist_extension("archive.gz")));
-    assert(std::holds_alternative<std::string>(parse_source_dist_extension("file.txt")));
+    assert(std::holds_alternative<std::string>(parse_source_dist_extension(std::string_view("archive.gz"))));
+    assert(std::holds_alternative<std::string>(parse_source_dist_extension(std::string_view("file.txt"))));
 
     // DistExtension::from_path
-    auto d_whl = std::get<DistExtension>(DistExtension::from_path("pkg-1.0-py3-none-any.whl"));
+    auto d_whl = std::get<DistExtension>(DistExtension::from_path(std::string_view("pkg-1.0-py3-none-any.whl")));
     assert(d_whl.is_wheel() && d_whl.name() == "whl");
-    auto d_src = std::get<DistExtension>(DistExtension::from_path("dir/pkg-1.0.tar.gz"));
+    auto d_src = std::get<DistExtension>(DistExtension::from_path(std::string_view("dir/pkg-1.0.tar.gz")));
     assert(d_src.is_source() && d_src.name() == "tar.gz");
-    assert(std::holds_alternative<std::string>(DistExtension::from_path("0.1.0")));
-    assert(std::holds_alternative<std::string>(DistExtension::from_path("")));
+    assert(std::holds_alternative<std::string>(DistExtension::from_path(std::string_view("0.1.0"))));
+    assert(std::holds_alternative<std::string>(DistExtension::from_path(std::string_view(""))));
 
     // PEP 625
     assert(is_pep625_compliant(SourceDistExtension::TarGz));
@@ -123,7 +123,7 @@ void test_source_dist_filename() {
         "foo_lib-1.2.3.txz",
     };
     for (const auto& name : roundtrip_names) {
-        auto ext = std::get<SourceDistExtension>(parse_source_dist_extension(name));
+        auto ext = std::get<SourceDistExtension>(parse_source_dist_extension(std::string_view(name)));
         auto res = SourceDistFilename::parse(name, ext, foo);
         assert(std::holds_alternative<SourceDistFilename>(res));
         assert(std::get<SourceDistFilename>(res).to_string() == name);

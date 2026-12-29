@@ -119,7 +119,6 @@ private:
 class VulnerabilityID {
 public:
     VulnerabilityID() = default;
-    explicit VulnerabilityID(std::string id) : id_(normalize(std::move(id))) {}
     explicit VulnerabilityID(std::string_view id) : id_(normalize(std::string(id))) {}
 
     static VulnerabilityID parse(std::string_view s) { return VulnerabilityID(s); }
@@ -148,6 +147,21 @@ public:
 private:
     std::string id_;
 };
+
+struct IgnoreRule;
+
+} // namespace yv::audit
+
+namespace std {
+template <>
+struct hash<yv::audit::VulnerabilityID> {
+    std::size_t operator()(const yv::audit::VulnerabilityID& id) const noexcept {
+        return std::hash<std::string_view>{}(id.as_str());
+    }
+};
+} // namespace std
+
+namespace yv::audit {
 
 /// Неблагоприятный статус проекта по PEP 792.
 enum class AdverseStatus : uint8_t {
@@ -695,13 +709,6 @@ struct hash<yv::audit::Dependency> {
         std::size_t h1 = std::hash<yv::PackageName>{}(d.name());
         std::size_t h2 = std::hash<std::string>{}(d.version().to_string());
         return h1 ^ (h2 + 0x9e3779b97f4a7c15ULL + (h1 << 6) + (h1 >> 2));
-    }
-};
-
-template <>
-struct hash<yv::audit::VulnerabilityID> {
-    std::size_t operator()(const yv::audit::VulnerabilityID& id) const noexcept {
-        return std::hash<std::string_view>{}(id.as_str());
     }
 };
 

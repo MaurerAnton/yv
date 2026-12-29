@@ -25,7 +25,7 @@ std::vector<std::string> get_string_array(const ::toml::table& tbl, std::string_
                                      "Expected string element in `" + std::string(key) + "`",
                                      file_path);
         }
-        out.push_back(elem.as_string().str);
+        out.push_back(elem.as_string());
     }
     return out;
 }
@@ -64,9 +64,9 @@ PyProjectToml PyProjectToml::from_toml_str(std::string_view raw, std::string_vie
         }
         BuildSystem bs;
         const auto& bt = it->second.as_table();
-        bs.requires = get_string_array(bt, "requires", file_path);
+        bs.requires_ = get_string_array(bt, "requires", file_path);
         if (auto bb = bt.find("build-backend"); bb != bt.end() && bb->second.is_string()) {
-            bs.build_backend = bb->second.as_string().str;
+            bs.build_backend = bb->second.as_string();
         }
         if (auto bp = bt.find("backend-path"); bp != bt.end()) {
             bs.backend_path = get_string_array(bt, "backend-path", file_path);
@@ -84,13 +84,13 @@ PyProjectToml PyProjectToml::from_toml_str(std::string_view raw, std::string_vie
                 for (const auto& elem : val.as_array()) {
                     if (elem.is_string()) {
                         specs.push_back(
-                            yv::pypi::DependencyGroupSpecifier::requirement(elem.as_string().str));
+                            yv::pypi::DependencyGroupSpecifier::requirement(elem.as_string()));
                     } else if (elem.is_table()) {
                         const auto& mt = elem.as_table();
                         if (auto inc = mt.find("include-group");
                             inc != mt.end() && inc->second.is_string()) {
                             specs.push_back(yv::pypi::DependencyGroupSpecifier::include(
-                                inc->second.as_string().str));
+                                inc->second.as_string()));
                         }
                     }
                 }

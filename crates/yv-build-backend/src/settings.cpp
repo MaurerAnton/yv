@@ -24,7 +24,7 @@ std::vector<std::string> read_string_array(const ::toml::value& v, std::string_v
             throw BuildBackendError(BuildBackendError::Kind::InvalidSettings,
                                     "Expected string element in `" + std::string(field) + "`");
         }
-        out.push_back(item.as_string().str);
+        out.push_back(item.as_string());
     }
     return out;
 }
@@ -51,14 +51,14 @@ void apply_backend_table(const ::toml::table& tbl, BuildBackendSettings& setting
             throw BuildBackendError(BuildBackendError::Kind::InvalidSettings,
                                     "`module-name` must be a string");
         }
-        settings.module_name = it->second.as_string().str;
+        settings.module_name = it->second.as_string();
     }
     if (auto it = tbl.find("module-root"); it != tbl.end()) {
         if (!it->second.is_string()) {
             throw BuildBackendError(BuildBackendError::Kind::InvalidSettings,
                                     "`module-root` must be a string");
         }
-        settings.module_root = it->second.as_string().str;
+        settings.module_root = it->second.as_string();
     }
     if (auto it = tbl.find("source-include"); it != tbl.end()) {
         settings.source_include = parse_globs(it->second, "source-include");
@@ -88,7 +88,7 @@ void apply_backend_table(const ::toml::table& tbl, BuildBackendSettings& setting
             throw BuildBackendError(BuildBackendError::Kind::InvalidSettings,
                                     "`built-data` must be a string");
         }
-        settings.built_data = it->second.as_string().str;
+        settings.built_data = it->second.as_string();
     }
     if (auto it = tbl.find("source-distribution-include"); it != tbl.end()) {
         settings.sdist_include = parse_globs(it->second, "source-distribution-include");
@@ -112,7 +112,7 @@ void apply_backend_table(const ::toml::table& tbl, BuildBackendSettings& setting
                 throw BuildBackendError(BuildBackendError::Kind::InvalidSettings,
                                         "`data." + key + "` must be a string path");
             }
-            settings.data_dirs[*scheme] = val.as_string().str;
+            settings.data_dirs[*scheme] = val.as_string();
         }
     }
 }
@@ -263,7 +263,8 @@ bool BuildBackendSettings::is_default_excluded(const std::filesystem::path& rela
             ? std::string_view(generic).substr(start)
             : std::string_view(generic).substr(start, slash - start);
         if (!seg.empty()) {
-            if (dir_filter.match_file(seg) || dir_filter.match_file(std::string(seg) + "/")) {
+            const std::string seg_with_slash = std::string(seg) + "/";
+            if (dir_filter.match_file(seg) || dir_filter.match_file(std::string_view(seg_with_slash))) {
                 return true;
             }
             // Специальная проверка каталогов вроде `.git` или `.venv`
@@ -287,18 +288,18 @@ bool BuildBackendSettings::should_include_in_wheel(const std::filesystem::path& 
         return false;
     }
     for (const auto& g : wheel_exclude) {
-        if (g.is_match(generic) || (is_dir && g.can_match_descendant(generic))) {
+        if (g.is_match(std::string_view(generic)) || (is_dir && g.can_match_descendant(generic))) {
             return false;
         }
     }
     for (const auto& g : source_exclude) {
-        if (g.is_match(generic) || (is_dir && g.can_match_descendant(generic))) {
+        if (g.is_match(std::string_view(generic)) || (is_dir && g.can_match_descendant(generic))) {
             return false;
         }
     }
     if (!source_include.empty()) {
         for (const auto& g : source_include) {
-            if (g.is_match(generic) || (is_dir && g.can_match_descendant(generic))) {
+            if (g.is_match(std::string_view(generic)) || (is_dir && g.can_match_descendant(generic))) {
                 return true;
             }
         }
@@ -314,25 +315,25 @@ bool BuildBackendSettings::should_include_in_sdist(const std::filesystem::path& 
         return false;
     }
     for (const auto& g : sdist_exclude) {
-        if (g.is_match(generic) || (is_dir && g.can_match_descendant(generic))) {
+        if (g.is_match(std::string_view(generic)) || (is_dir && g.can_match_descendant(generic))) {
             return false;
         }
     }
     for (const auto& g : source_exclude) {
-        if (g.is_match(generic) || (is_dir && g.can_match_descendant(generic))) {
+        if (g.is_match(std::string_view(generic)) || (is_dir && g.can_match_descendant(generic))) {
             return false;
         }
     }
     if (!source_include.empty()) {
         for (const auto& g : source_include) {
-            if (g.is_match(generic) || (is_dir && g.can_match_descendant(generic))) {
+            if (g.is_match(std::string_view(generic)) || (is_dir && g.can_match_descendant(generic))) {
                 return true;
             }
         }
     }
     if (!sdist_include.empty()) {
         for (const auto& g : sdist_include) {
-            if (g.is_match(generic) || (is_dir && g.can_match_descendant(generic))) {
+            if (g.is_match(std::string_view(generic)) || (is_dir && g.can_match_descendant(generic))) {
                 return true;
             }
         }

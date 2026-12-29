@@ -208,7 +208,7 @@ void test_create_full_venv() {
     VirtualEnvironment venv = create_venv(opts);
 
     // 1. Базовая структура
-    assert(exists(venv_path));
+    assert(fs::exists(venv_path));
     assert(venv.root() == venv_path);
     assert(venv.pyvenv_cfg() == venv_path / "pyvenv.cfg");
     assert(fs::is_regular_file(venv.pyvenv_cfg()));
@@ -343,13 +343,13 @@ void test_relocatable_clear_and_on_existing() {
     clear_err.clear_non_virtualenv = ClearNonVirtualenv::Allow;
     create_venv(clear_err);
     assert(!fs::exists(non_venv / "data.txt"));
-    assert(exists(non_venv));
+    assert(fs::exists(non_venv));
 
     // 7. Совместимость: create(path, python3, seed, pip)
     fs::path compat_path = tmp.path() / "compat-venv";
     bool ok = create(compat_path, "python3", false, false);
     assert(ok);
-    assert(exists(compat_path));
+    assert(fs::exists(compat_path));
     assert(generate_pyvenv_cfg(discover_python("python3"), VenvOptions{compat_path}).find("uv = 0.14.0") != std::string::npos);
 
     std::cout << "  PASS: relocatable, clear, allow-existing, fail-existing, compat API" << std::endl;

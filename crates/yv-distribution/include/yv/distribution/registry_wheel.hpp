@@ -4,6 +4,7 @@
 // (порт uv-distribution/src/lib.rs — BuiltWheels и Archive-кэш).
 // Пространство имён: yv::dist
 
+#include "yv/distribution/error.hpp"
 #include "yv/cache.hpp"
 #include "yv/cache_info.hpp"
 #include "yv/client/registry_client.hpp"

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <atomic>
+
 #include "yv/auth.hpp"
 #include "yv/cache_key.hpp"
 #include "yv/fs.hpp"
@@ -177,6 +179,9 @@ public:
     static bool is_github_rate_limited(int status_code) noexcept {
         return status_code == 403 || status_code == 429;
     }
+
+private:
+    mutable std::atomic<bool> active_{false};
 };
 
 /// Глобальный статус rate-limit GitHub.
@@ -256,7 +261,7 @@ public:
                                             GitHttpSettings settings,
                                             bool with_lfs) const;
 
-    bool operator==(const GitRemote& o) const { return url_ == o.url_; }
+    bool operator==(const GitRemote& o) const { return url_.as_str() == o.url_.as_str(); }
 
 private:
     DisplaySafeUrl url_;
@@ -508,7 +513,7 @@ public:
     GitResolver();
 
     /// Вставить соответствие ссылки и точного OID.
-    void insert(const RepositoryReference& reference, GitOid sha);
+    void insert(const RepositoryReference& reference, GitOid sha) const;
 
     /// Получить точный OID для ссылки, если известен.
     std::optional<GitOid> get(const RepositoryReference& reference) const;

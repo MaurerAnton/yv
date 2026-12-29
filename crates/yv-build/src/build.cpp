@@ -7,6 +7,8 @@
 
 namespace yv::build {
 
+using build_backend::BuildBackendSettings;
+
 namespace {
 
 BuildBackendSettings load_settings_or_default(const std::filesystem::path& source_dir) {

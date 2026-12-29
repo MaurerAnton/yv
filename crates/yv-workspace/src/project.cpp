@@ -67,7 +67,7 @@ ProjectConfig ProjectConfig::from_toml(const std::string& toml_content) {
     if (parsed.build_system.has_value()) {
         const auto& bs = *parsed.build_system;
         if (bs.build_backend.has_value()) cfg.build_backend_ = *bs.build_backend;
-        if (!bs.requires.empty()) cfg.build_requires_ = bs.requires;
+        if (!bs.requires_.empty()) cfg.build_requires_ = bs.requires_;
     }
 
     if (parsed.workspace_config().has_value()) {
@@ -198,7 +198,7 @@ std::vector<Requirement> Project::requirements(const std::vector<ExtraName>& ext
 std::vector<Requirement> Project::build_requires() const {
     std::vector<Requirement> out;
     if (!current_project_.pyproject_toml.build_system.has_value()) return out;
-    for (const auto& raw : current_project_.pyproject_toml.build_system->requires) {
+    for (const auto& raw : current_project_.pyproject_toml.build_system->requires_) {
         out.push_back(Requirement::parse(raw));
     }
     return out;

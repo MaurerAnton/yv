@@ -64,6 +64,11 @@ struct ParsedPathUrl {
     yv::filename::DistExtension ext{yv::filename::DistExtension::wheel()};
 
     bool operator==(const ParsedPathUrl&) const = default;
+    std::strong_ordering operator<=>(const ParsedPathUrl& o) const {
+        if (auto c = url <=> o.url; c != 0) return c;
+        if (auto c = install_path.generic_string() <=> o.install_path.generic_string(); c != 0) return c;
+        return ext.as_str() <=> o.ext.as_str();
+    }
 };
 
 /// Локальный каталог (возможно редактируемый или виртуальный).
@@ -76,6 +81,12 @@ struct ParsedDirectoryUrl {
     bool is_editable() const noexcept { return editable.value_or(false); }
 
     bool operator==(const ParsedDirectoryUrl&) const = default;
+    std::strong_ordering operator<=>(const ParsedDirectoryUrl& o) const {
+        if (auto c = url <=> o.url; c != 0) return c;
+        if (auto c = install_path.generic_string() <=> o.install_path.generic_string(); c != 0) return c;
+        if (auto c = editable <=> o.editable; c != 0) return c;
+        return virtual_path <=> o.virtual_path;
+    }
 };
 
 /// Git-репозиторий.
@@ -84,6 +95,10 @@ struct ParsedGitUrl {
     std::filesystem::path install_path;
 
     bool operator==(const ParsedGitUrl&) const = default;
+    std::strong_ordering operator<=>(const ParsedGitUrl& o) const {
+        if (auto c = url <=> o.url; c != 0) return c;
+        return install_path.generic_string() <=> o.install_path.generic_string();
+    }
 };
 
 /// Удалённый или локальный архив по URL.
@@ -93,6 +108,16 @@ struct ParsedArchiveUrl {
     std::optional<std::filesystem::path> subdirectory;
 
     bool operator==(const ParsedArchiveUrl&) const = default;
+    std::strong_ordering operator<=>(const ParsedArchiveUrl& o) const {
+        if (auto c = url <=> o.url; c != 0) return c;
+        if (auto c = install_path.generic_string() <=> o.install_path.generic_string(); c != 0) return c;
+        const std::string a = subdirectory ? subdirectory->generic_string() : std::string{};
+        const std::string b = o.subdirectory ? o.subdirectory->generic_string() : std::string{};
+        if (subdirectory.has_value() != o.subdirectory.has_value()) {
+            return subdirectory.has_value() <=> o.subdirectory.has_value();
+        }
+        return a <=> b;
+    }
 };
 
 // ============================================================================

@@ -206,14 +206,16 @@ void test_freshness_and_size() {
     assert(cache.freshness(e) == Freshness::Fresh);
 
     // С Refresh::All(before) запись создана после cutoff -> Fresh
-    Cache c_all = Cache::from_settings(false, dir.path() / "cache").with_refresh(Refresh::all(before));
+    Cache c_all = Cache::from_settings(false, dir.path() / "cache");
+    c_all.with_refresh(Refresh::all(before));
     assert(c_all.freshness(e) == Freshness::Fresh);
 
     // С будущим cutoff -> Stale
     Timestamp future = Timestamp::now();
     std::this_thread::sleep_for(std::chrono::milliseconds(10));
     future = Timestamp::now();
-    Cache c_future = Cache::from_settings(false, dir.path() / "cache").with_refresh(Refresh::all(future));
+    Cache c_future = Cache::from_settings(false, dir.path() / "cache");
+    c_future.with_refresh(Refresh::all(future));
     assert(c_future.freshness(e) == Freshness::Stale);
 
     // Отсутствующая запись -> Missing

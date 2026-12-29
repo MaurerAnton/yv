@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <fstream>
 #include <cstdlib>
 #include <filesystem>
 
@@ -49,13 +50,13 @@ bool env_truthy(std::string_view name) {
 TlsConfig TlsConfig::from_env() {
     TlsConfig cfg;
     // YV_NATIVE_TLS / UV_NATIVE_TLS
-    if (auto v = yv::statics::get_env_with_yv_fallback("UV_NATIVE_TLS")) {
+    if (auto v = yv::statics::get_env_with_yv_fallback("UV_NATIVE_TLS", "YV_NATIVE_TLS")) {
         std::string_view sv = trim_sv(*v);
         cfg.native_tls = (sv == "1" || sv == "true" || sv == "TRUE" || sv == "yes");
     }
 
     // Пользовательский CA-бандл
-    if (auto v = yv::statics::get_env_with_yv_fallback("UV_SSL_CERT_FILE")) {
+    if (auto v = yv::statics::get_env_with_yv_fallback("UV_SSL_CERT_FILE", "YV_SSL_CERT_FILE")) {
         std::string_view sv = trim_sv(*v);
         if (!sv.empty()) cfg.ca_bundle_path = fs::path(std::string(sv));
     } else if (const char* ssl_cert = std::getenv("SSL_CERT_FILE")) {
@@ -66,7 +67,7 @@ TlsConfig TlsConfig::from_env() {
     }
 
     // Клиентский сертификат mTLS (UV_CLIENT_CERT)
-    if (auto v = yv::statics::get_env_with_yv_fallback("UV_CLIENT_CERT")) {
+    if (auto v = yv::statics::get_env_with_yv_fallback("UV_CLIENT_CERT", "YV_CLIENT_CERT")) {
         std::string_view sv = trim_sv(*v);
         if (!sv.empty()) cfg.client_identity = fs::path(std::string(sv));
     }
@@ -81,7 +82,7 @@ TlsConfig TlsConfig::from_env() {
             }
         }
     };
-    if (auto v = yv::statics::get_env_with_yv_fallback("UV_INSECURE_HOST")) {
+    if (auto v = yv::statics::get_env_with_yv_fallback("UV_INSECURE_HOST", "YV_INSECURE_HOST")) {
         add_hosts(*v);
     }
     if (const char* v2 = std::getenv("UV_INSECURE_HOSTS")) {

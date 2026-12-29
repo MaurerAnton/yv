@@ -429,7 +429,7 @@ bool stem_ends_with_tar(std::string_view stem) {
 } // namespace
 
 std::variant<SourceDistExtension, std::string> parse_source_dist_extension(const std::filesystem::path& path) {
-    return parse_source_dist_extension(path.string());
+    return parse_source_dist_extension(std::string_view(path.string()));
 }
 
 std::variant<SourceDistExtension, std::string> parse_source_dist_extension(std::string_view path) {
@@ -472,7 +472,7 @@ std::variant<DistExtension, std::string> DistExtension::from_path(std::string_vi
 }
 
 std::variant<DistExtension, std::string> DistExtension::from_path(const std::filesystem::path& path) {
-    return from_path(path.string());
+    return from_path(std::string_view(path.string()));
 }
 
 // ============================================================================
@@ -483,7 +483,7 @@ std::variant<SourceDistFilename, SourceDistFilenameError> SourceDistFilename::pa
     std::string_view filename,
     SourceDistExtension extension,
     const yv::PackageName& package_name) {
-    std::string ext_name = std::string(to_string(extension));
+    std::string ext_name = std::string(yv::filename::to_string(extension));
     std::string dot_ext = "." + ext_name;
 
     if (filename.size() <= dot_ext.size()) {
@@ -556,7 +556,7 @@ std::variant<SourceDistFilename, SourceDistFilenameError> SourceDistFilename::pa
             "File extension is invalid");
     }
     SourceDistExtension extension = std::get<SourceDistExtension>(ext_res);
-    std::string dot_ext = "." + std::string(to_string(extension));
+    std::string dot_ext = "." + std::string(yv::filename::to_string(extension));
     if (filename.size() <= dot_ext.size() ||
         filename.substr(filename.size() - dot_ext.size()) != dot_ext) {
         return std::variant<SourceDistFilename, SourceDistFilenameError>(
@@ -594,7 +594,7 @@ std::variant<SourceDistFilename, SourceDistFilenameError> SourceDistFilename::pa
 
 std::string SourceDistFilename::to_string() const {
     return as_dist_info_name(name) + "-" + version.to_string() + "." +
-           std::string(to_string(extension));
+           std::string(yv::filename::to_string(extension));
 }
 
 // ============================================================================

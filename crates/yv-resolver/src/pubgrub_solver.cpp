@@ -444,9 +444,9 @@ std::optional<yv::Version> InMemoryDependencyProvider::choose_version(
     yv::VersionRanges effective = range;
     if (pkg.is_package()) {
         if (auto c = manifest_.find_constraint(pkg.name())) {
-            if (c->source.is_registry() && !c->source.specifier().is_empty()) {
+            if (c->source.is_registry() && c->version_spec().has_value() && !c->version_spec()->is_empty()) {
                 effective = effective.intersection(
-                    yv::VersionRanges::from_specifiers(c->source.specifier()));
+                    yv::VersionRanges::from_specifiers(*c->version_spec()));
             }
         }
     }
@@ -524,8 +524,8 @@ DependencyList InMemoryDependencyProvider::get_dependencies(const PubGrubPackage
             yv::VersionRanges r = dr;
             if (dp.is_package()) {
                 if (auto ov = manifest_.find_override(dp.name())) {
-                    if (ov->source.is_registry()) {
-                        r = yv::VersionRanges::from_specifiers(ov->source.specifier());
+                    if (ov->source.is_registry() && ov->version_spec().has_value()) {
+                        r = yv::VersionRanges::from_specifiers(*ov->version_spec());
                     }
                 }
             }

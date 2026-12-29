@@ -341,7 +341,7 @@ void SitePackages::scan_directory(const fs::path& sp_dir, SitePackages& out) {
         if (fs::exists(project_dir, ec) && fs::is_directory(project_dir, ec)) {
             for (const auto& e : fs::directory_iterator(project_dir, ec)) {
                 if (e.path().filename().string().find(".egg-info") != std::string::npos) {
-                    auto meta = read_core_metadata(e.path().is_directory(ec)
+                    auto meta = read_core_metadata(fs::is_directory(e.path(), ec)
                                                        ? e.path() / "PKG-INFO"
                                                        : e.path());
                     if (meta.has_value()) {

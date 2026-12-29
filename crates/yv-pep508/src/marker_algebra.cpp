@@ -20,7 +20,22 @@ std::string to_lower(std::string_view s) {
 
 /// Нормализованное имя extra по PEP 503.
 std::string norm_extra(std::string_view s) {
-    return PackageName::normalize(s);
+    std::string out;
+    out.reserve(s.size());
+    bool last_sep = false;
+    for (char c : s) {
+        char lc = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        if (lc == '-' || lc == '_' || lc == '.') {
+            if (!last_sep) {
+                out.push_back('-');
+                last_sep = true;
+            }
+        } else {
+            out.push_back(lc);
+            last_sep = false;
+        }
+    }
+    return out;
 }
 
 /// Конъюнкция атомарных выражений (терм ДНФ).

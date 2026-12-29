@@ -258,31 +258,31 @@ static void test_groups_and_extras() {
 
 static void test_torch_backends_and_strategy() {
     // Разбор всех основных бэкендов и URL.
-    TEST_ASSERT(parse_torch_backend("cpu") == TorchBackend::Cpu);
-    TEST_ASSERT(parse_torch_backend("cu118") == TorchBackend::Cu118);
-    TEST_ASSERT(parse_torch_backend("cu124") == TorchBackend::Cu124);
-    TEST_ASSERT(parse_torch_backend("cu126") == TorchBackend::Cu126);
-    TEST_ASSERT(parse_torch_backend("cu128") == TorchBackend::Cu128);
-    TEST_ASSERT(parse_torch_backend("cu132") == TorchBackend::Cu132);
-    TEST_ASSERT(parse_torch_backend("rocm6.3") == TorchBackend::Rocm63);
-    TEST_ASSERT(parse_torch_backend("rocm6.2.4") == TorchBackend::Rocm624);
-    TEST_ASSERT(parse_torch_backend("xpu") == TorchBackend::Xpu);
+    TEST_ASSERT(parse_torch_backend("cpu") == yv::torch::TorchBackend::Cpu);
+    TEST_ASSERT(parse_torch_backend("cu118") == yv::torch::TorchBackend::Cu118);
+    TEST_ASSERT(parse_torch_backend("cu124") == yv::torch::TorchBackend::Cu124);
+    TEST_ASSERT(parse_torch_backend("cu126") == yv::torch::TorchBackend::Cu126);
+    TEST_ASSERT(parse_torch_backend("cu128") == yv::torch::TorchBackend::Cu128);
+    TEST_ASSERT(parse_torch_backend("cu132") == yv::torch::TorchBackend::Cu132);
+    TEST_ASSERT(parse_torch_backend("rocm6.3") == yv::torch::TorchBackend::Rocm63);
+    TEST_ASSERT(parse_torch_backend("rocm6.2.4") == yv::torch::TorchBackend::Rocm624);
+    TEST_ASSERT(parse_torch_backend("xpu") == yv::torch::TorchBackend::Xpu);
     TEST_ASSERT(!parse_torch_backend("unknown").has_value());
 
-    TEST_ASSERT(torch_backend_index_url(TorchBackend::Cu128).to_string() ==
+    TEST_ASSERT(torch_backend_index_url(yv::torch::TorchBackend::Cu128).to_string() ==
                 "https://download.pytorch.org/whl/cu128");
-    TEST_ASSERT(torch_backend_index_url(TorchBackend::Rocm63).to_string() ==
+    TEST_ASSERT(torch_backend_index_url(yv::torch::TorchBackend::Rocm63).to_string() ==
                 "https://download.pytorch.org/whl/rocm6.3");
-    TEST_ASSERT(torch_backend_index_url(TorchBackend::Cpu).to_string() ==
+    TEST_ASSERT(torch_backend_index_url(yv::torch::TorchBackend::Cpu).to_string() ==
                 "https://download.pytorch.org/whl/cpu");
-    TEST_ASSERT(torch_backend_index_url(TorchBackend::Xpu).to_string() ==
+    TEST_ASSERT(torch_backend_index_url(yv::torch::TorchBackend::Xpu).to_string() ==
                 "https://download.pytorch.org/whl/xpu");
 
     auto parsed_backend = torch_backend_from_index(
         yv::dist::IndexUrl::parse("https://download.pytorch.org/whl/cu124"));
-    TEST_ASSERT(parsed_backend == TorchBackend::Cu124);
-    TEST_ASSERT(torch_backend_cuda_version(TorchBackend::Cu124) == yv::Version::parse("12.4"));
-    TEST_ASSERT(torch_backend_rocm_version(TorchBackend::Rocm63) == yv::Version::parse("6.3"));
+    TEST_ASSERT(parsed_backend == yv::torch::TorchBackend::Cu124);
+    TEST_ASSERT(torch_backend_cuda_version(yv::torch::TorchBackend::Cu124) == yv::Version::parse("12.4"));
+    TEST_ASSERT(torch_backend_rocm_version(yv::torch::TorchBackend::Rocm63) == yv::Version::parse("6.3"));
 
     auto cuda_url = TorchSource::cuda_index_url(12, 4);
     TEST_ASSERT(cuda_url.has_value() && cuda_url->to_string() == "https://download.pytorch.org/whl/cu124");

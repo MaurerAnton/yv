@@ -83,6 +83,52 @@ public:
     explicit KeyringProvider(KeyringProviderType type = KeyringProviderType::Disabled,
                              std::chrono::milliseconds timeout = std::chrono::milliseconds(10000));
 
+    KeyringProvider(const KeyringProvider& other) {
+        std::lock_guard<std::mutex> lk(other.mutex_);
+        type_ = other.type_;
+        timeout_ = other.timeout_;
+        executable_ = other.executable_;
+        mock_entries_ = other.mock_entries_;
+        cache_ = other.cache_;
+        last_warning_ = other.last_warning_;
+    }
+
+    KeyringProvider& operator=(const KeyringProvider& other) {
+        if (this != &other) {
+            std::scoped_lock lk(mutex_, other.mutex_);
+            type_ = other.type_;
+            timeout_ = other.timeout_;
+            executable_ = other.executable_;
+            mock_entries_ = other.mock_entries_;
+            cache_ = other.cache_;
+            last_warning_ = other.last_warning_;
+        }
+        return *this;
+    }
+
+    KeyringProvider(KeyringProvider&& other) noexcept {
+        std::lock_guard<std::mutex> lk(other.mutex_);
+        type_ = other.type_;
+        timeout_ = other.timeout_;
+        executable_ = std::move(other.executable_);
+        mock_entries_ = std::move(other.mock_entries_);
+        cache_ = std::move(other.cache_);
+        last_warning_ = std::move(other.last_warning_);
+    }
+
+    KeyringProvider& operator=(KeyringProvider&& other) noexcept {
+        if (this != &other) {
+            std::scoped_lock lk(mutex_, other.mutex_);
+            type_ = other.type_;
+            timeout_ = other.timeout_;
+            executable_ = std::move(other.executable_);
+            mock_entries_ = std::move(other.mock_entries_);
+            cache_ = std::move(other.cache_);
+            last_warning_ = std::move(other.last_warning_);
+        }
+        return *this;
+    }
+
     /// Create a disabled provider.
     static KeyringProvider disabled() {
         return KeyringProvider(KeyringProviderType::Disabled);

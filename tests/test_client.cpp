@@ -283,7 +283,7 @@ static void test_mock_pypi_server() {
         BaseClientOptions opts;
         opts.retry.base_delay = std::chrono::milliseconds(1);
         opts.retry.max_retries = 3;
-        BaseClient client(opts);
+        BaseClient client(std::move(opts));
 
         // 7a. Retry on 503
         auto resp = client.get("http://127.0.0.1:" + std::to_string(port) + "/flaky");
@@ -294,7 +294,7 @@ static void test_mock_pypi_server() {
         // 7b. ETag 304 через RegistryClient + HttpCache
         yv::cache::Cache temp_cache = yv::cache::Cache::temp();
         yv::dist::IndexUrl idx("http://127.0.0.1:" + std::to_string(port) + "/simple/");
-        RegistryClient reg(client, std::move(temp_cache));
+        RegistryClient reg(std::move(client), std::move(temp_cache));
         yv::PackageName pkg("demo");
 
         auto first = reg.simple_version_info(pkg, idx, {}, CachePolicy::UseCache);

@@ -269,8 +269,8 @@ void test_exports() {
     std::string pylock = export_pylock_toml(lock, opt);
     auto parsed_pylock = ::toml::parse_str(pylock);
     const auto& tbl = parsed_pylock.as_table();
-    assert(::toml::find<std::string>(tbl, "lock-version") == "1.0");
-    assert(::toml::find<std::string>(tbl, "created-by") == "yv");
+    assert(::toml::find<std::string>(parsed_pylock, "lock-version") == "1.0");
+    assert(::toml::find<std::string>(parsed_pylock, "created-by") == "yv");
     assert(tbl.contains("packages"));
 
     // 3. CycloneDX 1.5 JSON SBOM — валидный JSON

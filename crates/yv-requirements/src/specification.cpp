@@ -22,7 +22,7 @@ std::vector<std::string> toml_string_array(const toml::value& v) {
     if (v.is_array()) {
         for (const auto& item : v.as_array()) {
             if (item.is_string()) {
-                out.push_back(item.as_string().str);
+                out.push_back(item.as_string());
             }
         }
     }
@@ -57,8 +57,8 @@ void load_pyproject_requirements(const std::filesystem::path& pyproject_path,
         root.as_table().at("project").is_table()) {
         const auto& project_tbl = root.as_table().at("project").as_table();
         if (project_tbl.contains("name") && project_tbl.at("name").is_string()) {
-            project_name = project_tbl.at("name").as_string().str;
-            result.project_ = yv::PackageName::normalize(project_name);
+            project_name = project_tbl.at("name").as_string();
+            result.project_mut() = yv::PackageName::parse(project_name);
         }
         if (project_tbl.contains("dependencies") && project_tbl.at("dependencies").is_array()) {
             for (const auto& dep : toml_string_array(project_tbl.at("dependencies"))) {
@@ -115,11 +115,11 @@ void load_pyproject_requirements(const std::filesystem::path& pyproject_path,
                     if (arr_val.is_array()) {
                         for (const auto& item : arr_val.as_array()) {
                             if (item.is_string()) {
-                                raw_deps.emplace_back(item.as_string().str, "group:" + grp_name);
+                                raw_deps.emplace_back(item.as_string(), "group:" + grp_name);
                             } else if (item.is_table() &&
                                        item.as_table().contains("include-group") &&
                                        item.as_table().at("include-group").is_string()) {
-                                auto inc = item.as_table().at("include-group").as_string().str;
+                                auto inc = item.as_table().at("include-group").as_string();
                                 if (grp_tbl.contains(inc) && grp_tbl.at(inc).is_array()) {
                                     for (const auto& sub : toml_string_array(grp_tbl.at(inc))) {
                                         raw_deps.emplace_back(sub, "group:" + grp_name);
@@ -160,7 +160,7 @@ void load_requirements_txt(const std::filesystem::path& path,
         !parsed.pip_options().pre && !parsed.pip_options().no_deps) {
         // Пустые опции
     } else {
-        result.pip_options_.merge_from(parsed.pip_options());
+        result.pip_options_mut().merge_from(parsed.pip_options());
     }
 
     for (const auto& entry : parsed.requirements()) {
@@ -171,7 +171,7 @@ void load_requirements_txt(const std::filesystem::path& path,
     }
     for (const auto& entry : parsed.constraints()) {
         all_entries.push_back(entry);
-        result.constraints_.push_back(entry.to_dist_requirement());
+        result.constraints_mut().push_back(entry.to_dist_requirement());
     }
 }
 
@@ -220,7 +220,7 @@ void load_pep723(yv::scripts::Pep723Metadata metadata,
                                             script_path, 0, 1};
                                     }
                                     all_entries.push_back(ce);
-                                    result.constraints_.push_back(ce.to_dist_requirement());
+                                    result.constraints_mut().push_back(ce.to_dist_requirement());
                                 } catch (const std::exception&) {
                                 }
                             }
@@ -238,7 +238,7 @@ void load_pep723(yv::scripts::Pep723Metadata metadata,
                                             script_path, 0, 1};
                                     }
                                     all_entries.push_back(oe);
-                                    result.overrides_.push_back(oe.to_dist_requirement());
+                                    result.overrides_mut().push_back(oe.to_dist_requirement());
                                 } catch (const std::exception&) {
                                 }
                             }
@@ -370,7 +370,7 @@ Requirements Requirements::from_sources(const std::vector<RequirementsSource>& s
             std::ostringstream ss;
             ss << std::cin.rdbuf();
             auto parsed = requirements_txt::RequirementsTxt::parse_str(ss.str(), {});
-            result.pip_options_.merge_from(parsed.pip_options());
+            result.pip_options_mut().merge_from(parsed.pip_options());
             for (const auto& e : parsed.requirements()) {
                 all_entries.push_back(e);
             }

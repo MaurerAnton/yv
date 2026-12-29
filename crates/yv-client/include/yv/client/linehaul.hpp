@@ -168,7 +168,7 @@ public:
                      const std::map<std::string, std::string>& extra_headers = {}) const;
 
 private:
-    BaseClientOptions options_;
+    mutable BaseClientOptions options_;
 };
 
 } // namespace yv::client

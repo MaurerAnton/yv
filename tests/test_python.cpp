@@ -6,33 +6,42 @@ using namespace yv::python;
 
 void test_version_parse() {
     auto v = PythonVersion::parse("3.12.1");
-    assert(v.has_value()); assert(v->major==3); assert(v->minor==12); assert(v->patch==1);
+    assert(std::holds_alternative<PythonVersion>(v));
+    const auto& pv = std::get<PythonVersion>(v);
+    assert(pv.major() == 3); assert(pv.minor() == 12); assert(pv.patch().value_or(0) == 1);
     std::cout << "  PASS: parse 3.12.1" << std::endl;
 }
 void test_version_parse_short() {
     auto v = PythonVersion::parse("3.10");
-    assert(v.has_value()); assert(v->major==3); assert(v->minor==10); assert(v->patch==0);
+    assert(std::holds_alternative<PythonVersion>(v));
+    const auto& pv = std::get<PythonVersion>(v);
+    assert(pv.major() == 3); assert(pv.minor() == 10); assert(pv.patch().value_or(0) == 0);
     std::cout << "  PASS: parse 3.10" << std::endl;
 }
 void test_version_parse_pre() {
     auto v = PythonVersion::parse("3.13.0a5");
-    assert(v.has_value()); assert(v->major==3); assert(!v->prerelease.empty());
+    assert(std::holds_alternative<PythonVersion>(v));
+    const auto& pv = std::get<PythonVersion>(v);
+    assert(pv.major() == 3); assert(pv.pre().has_value());
     std::cout << "  PASS: parse 3.13.0a5" << std::endl;
 }
 void test_version_to_string() {
-    auto v = PythonVersion::parse("3.12.1"); assert(v->to_string()=="3.12.1");
+    auto v = PythonVersion::parse("3.12.1");
+    assert(std::holds_alternative<PythonVersion>(v));
+    assert(std::get<PythonVersion>(v).to_string() == "3.12.1");
     std::cout << "  PASS: to_string" << std::endl;
 }
 void test_version_compare() {
-    auto a=PythonVersion::parse("3.10"), b=PythonVersion::parse("3.12");
-    assert(a<b); assert(!(a==b));
+    auto a = std::get<PythonVersion>(PythonVersion::parse("3.10"));
+    auto b = std::get<PythonVersion>(PythonVersion::parse("3.12"));
+    assert(a < b); assert(!(a == b));
     std::cout << "  PASS: compare" << std::endl;
 }
 void test_request_match() {
-    PythonRequest req; req.version_spec="3.12";
-    assert(req.matches(*PythonVersion::parse("3.12.0")));
-    assert(req.matches(*PythonVersion::parse("3.12.5")));
-    assert(!req.matches(*PythonVersion::parse("3.11.0")));
+    auto req = std::get<VersionRequest>(VersionRequest::parse("3.12"));
+    assert(req.matches_version(std::get<PythonVersion>(PythonVersion::parse("3.12.0"))));
+    assert(req.matches_version(std::get<PythonVersion>(PythonVersion::parse("3.12.5"))));
+    assert(!req.matches_version(std::get<PythonVersion>(PythonVersion::parse("3.11.0"))));
     std::cout << "  PASS: request match" << std::endl;
 }
 void test_interpreter_from_system() {

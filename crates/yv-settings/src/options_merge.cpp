@@ -119,13 +119,13 @@ Options Options::relative_to(const std::filesystem::path& root_dir) const {
     if (root_dir.empty()) return *this;
     Options out = *this;
     out.find_links = resolve_vec_paths(find_links, root_dir);
-    if (cache_dir.has_value()) {
-        cache_dir = resolve_path_or_file_url(*cache_dir, root_dir);
+    if (out.cache_dir.has_value()) {
+        out.cache_dir = resolve_path_or_file_url(*out.cache_dir, root_dir);
     }
-    if (pip.has_value()) {
-        pip->find_links = resolve_vec_paths(pip->find_links, root_dir);
-        if (pip->cache_dir.has_value()) {
-            pip->cache_dir = resolve_path_or_file_url(*pip->cache_dir, root_dir);
+    if (out.pip.has_value()) {
+        out.pip->find_links = resolve_vec_paths(out.pip->find_links, root_dir);
+        if (out.pip->cache_dir.has_value()) {
+            out.pip->cache_dir = resolve_path_or_file_url(*out.pip->cache_dir, root_dir);
         }
     }
     return out;

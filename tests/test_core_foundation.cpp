@@ -443,24 +443,24 @@ static void test_globfilter() {
 
     // Расширенное экранирование в Uv-режиме
     auto g_uv = PortableGlob::parse(R"(**/\@test)", PortableGlobParser::Uv);
-    TEST_ASSERT(g_uv.is_match("foo/@test"));
-    TEST_ASSERT(g_uv.is_match("@test"));
-    TEST_ASSERT(!g_uv.is_match("foo/xtest"));
+    TEST_ASSERT(g_uv.is_match(std::filesystem::path("foo/@test")));
+    TEST_ASSERT(g_uv.is_match(std::filesystem::path("@test")));
+    TEST_ASSERT(!g_uv.is_match(std::filesystem::path("foo/xtest")));
 
     // Матчинг сложных паттернов
     auto g_star = PortableGlob::parse("licenses/*.txt");
-    TEST_ASSERT(g_star.is_match("licenses/LICENSE.txt"));
-    TEST_ASSERT(!g_star.is_match("licenses/sub/LICENSE.txt"));
-    TEST_ASSERT(!g_star.is_match("licenses/LICENSE.md"));
+    TEST_ASSERT(g_star.is_match(std::filesystem::path("licenses/LICENSE.txt")));
+    TEST_ASSERT(!g_star.is_match(std::filesystem::path("licenses/sub/LICENSE.txt")));
+    TEST_ASSERT(!g_star.is_match(std::filesystem::path("licenses/LICENSE.md")));
 
     auto g_rec = PortableGlob::parse("licenses/**/*.txt");
-    TEST_ASSERT(g_rec.is_match("licenses/a.txt"));
-    TEST_ASSERT(g_rec.is_match("licenses/sub/deep/a.txt"));
-    TEST_ASSERT(!g_rec.is_match("licenses/a.md"));
+    TEST_ASSERT(g_rec.is_match(std::filesystem::path("licenses/a.txt")));
+    TEST_ASSERT(g_rec.is_match(std::filesystem::path("licenses/sub/deep/a.txt")));
+    TEST_ASSERT(!g_rec.is_match(std::filesystem::path("licenses/a.md")));
 
     auto g_cls = PortableGlob::parse("[a-z][0-9]?.txt");
-    TEST_ASSERT(g_cls.is_match("a1x.txt"));
-    TEST_ASSERT(!g_cls.is_match("A1x.txt"));
+    TEST_ASSERT(g_cls.is_match(std::filesystem::path("a1x.txt")));
+    TEST_ASSERT(!g_cls.is_match(std::filesystem::path("A1x.txt")));
 
     // Фигурные скобки (расширение в общем matcher)
     TEST_ASSERT(matches("*.{py,pyi}", "mod.py"));
@@ -480,12 +480,12 @@ static void test_globfilter() {
         "path5",
     };
     auto matcher = GlobDirFilter::from_patterns(patterns);
-    TEST_ASSERT(matcher.match_directory(""));
-    TEST_ASSERT(matcher.match_directory("path1/dir1"));
-    TEST_ASSERT(matcher.match_directory("path2/dir2"));
-    TEST_ASSERT(matcher.match_directory("path3/dir3"));
-    TEST_ASSERT(matcher.match_directory("path4/dir4"));
-    TEST_ASSERT(!matcher.match_directory("path5/dir5"));
+    TEST_ASSERT(matcher.match_directory(std::filesystem::path("")));
+    TEST_ASSERT(matcher.match_directory(std::filesystem::path("path1/dir1")));
+    TEST_ASSERT(matcher.match_directory(std::filesystem::path("path2/dir2")));
+    TEST_ASSERT(matcher.match_directory(std::filesystem::path("path3/dir3")));
+    TEST_ASSERT(matcher.match_directory(std::filesystem::path("path4/dir4")));
+    TEST_ASSERT(!matcher.match_directory(std::filesystem::path("path5/dir5")));
 }
 
 // ============================================================
@@ -587,7 +587,7 @@ static void test_fs() {
     auto real_file = tmp.path() / "real.txt";
     auto link_file = tmp.path() / "link.txt";
     write_atomic(real_file, "v1");
-    create_symlink(real_file, link_file);
+    std::filesystem::create_symlink(real_file, link_file);
     write_atomic_preserve(link_file, "v2");
     TEST_ASSERT(read_to_string_transcode(real_file) == "v2");
     TEST_ASSERT(std::filesystem::is_symlink(link_file));

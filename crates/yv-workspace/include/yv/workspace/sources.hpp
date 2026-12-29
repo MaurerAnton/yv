@@ -149,7 +149,7 @@ struct Index {
 
 /// Секция `[build-system]` из PEP 517/518.
 struct BuildSystem {
-    std::vector<std::string> requires;
+    std::vector<std::string> requires_;
     std::optional<std::string> build_backend;
     std::optional<std::vector<std::string>> backend_path;
 

@@ -8,6 +8,9 @@
 #include <string>
 
 using namespace yv::workspace;
+using yv::ExtraName;
+using yv::GroupName;
+using yv::PackageName;
 
 static void write_text(const std::filesystem::path& path, const std::string& content) {
     std::filesystem::create_directories(path.parent_path());
@@ -153,7 +156,7 @@ source-include = ["src/**/*.py"]
     assert(p.gui_scripts.at("my-gui") == "my_app.gui:main");
     assert(p.entry_points.size() == 1 && p.optional_dependencies.size() == 1);
 
-    assert(py.build_system.has_value() && py.build_system->requires.size() == 1);
+    assert(py.build_system.has_value() && py.build_system->requires_.size() == 1);
     assert(py.build_system->build_backend == "hatchling.build");
     assert(py.build_system->backend_path.has_value());
     assert(py.is_package(true) && py.has_scripts());

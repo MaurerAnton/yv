@@ -21,7 +21,7 @@ bool is_safe_record_path(std::string_view rel) {
     for (char c : rel) {
         if (c == '\0') return false;
     }
-    fs::path p(std::string(rel));
+    fs::path p{std::string(rel)};
     if (p.is_absolute()) return false;
     for (const auto& comp : p) {
         if (comp == "..") return false;

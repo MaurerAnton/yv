@@ -2,8 +2,10 @@
 
 #include "yv/distribution/registry_wheel.hpp"
 
+#include "yv/distribution/source_dist.hpp"
 #include "yv/extract.hpp"
 #include "yv/fs.hpp"
+#include "yv/git_types.hpp"
 
 #include <algorithm>
 #include <system_error>
@@ -60,11 +62,10 @@ yv::cache::WheelCache BuiltWheelIndex::wheel_cache(
     if (dist.is_git_path()) {
         const auto& w = dist.as_git_path();
         std::string sha;
-        if (auto parsed = yv::git::GitUrl::parse(w.git_url)) {
-            if (auto* g = std::get_if<yv::git::GitUrl>(&parsed)) {
-                if (g->precise().has_value()) {
-                    sha = g->precise()->as_str();
-                }
+        auto parsed = yv::git::GitUrl::parse(w.git_url);
+        if (auto* g = std::get_if<yv::git::GitUrl>(&parsed)) {
+            if (g->precise().has_value()) {
+                sha = g->precise()->as_str();
             }
         }
         return yv::cache::WheelCache::git_from_url(w.git_url, sha);
@@ -92,10 +93,9 @@ std::optional<LocalWheel> BuiltWheelIndex::find_by_filename(
         lw.target = target;
         lw.filename = wheel_filename;
         lw.from_cache = true;
-        if (auto parsed = yv::filename::WheelFilename::parse(wheel_filename)) {
-            if (auto* wf = std::get_if<yv::filename::WheelFilename>(&parsed)) {
-                lw.parsed_filename = *wf;
-            }
+        auto parsed = yv::filename::WheelFilename::parse(wheel_filename);
+        if (auto* wf = std::get_if<yv::filename::WheelFilename>(&parsed)) {
+            lw.parsed_filename = *wf;
         }
         auto mtime = fs::last_write_time(target, ec);
         if (!ec) {

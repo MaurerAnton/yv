@@ -4,6 +4,7 @@
 // Поддержка всех 81 целевых триплетов upstream с преобразованием в yv::tags::Platform
 // и yv::MarkerEnvironment для универсального разрешения.
 
+#include "yv/normalize.hpp"
 #include "yv/pep508.hpp"
 #include "yv/platform_tags.hpp"
 

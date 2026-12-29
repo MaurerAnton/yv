@@ -636,7 +636,7 @@ TextCredentialStore TextCredentialStore::from_file(const fs::path& path) {
         auto get_str = [&](const char* key) -> std::optional<std::string> {
             auto k = c.find(key);
             if (k == c.end()) return std::nullopt;
-            if (k->second.is_string()) return k->second.as_string().str;
+            if (k->second.is_string()) return k->second.as_string();
             return std::nullopt;
         };
 
@@ -690,7 +690,7 @@ std::optional<Credentials> TextCredentialStore::get_credentials(
     std::optional<std::string_view> username) const {
     Realm req_realm = Realm::from_url(url);
     std::string req_path = url.path();
-    std::string req_norm = url.as_str();
+    std::string req_norm(url.as_str());
 
     // 1. Exact lookup first (service + username)
     for (const auto& e : _entries) {

@@ -321,7 +321,9 @@ bool verify_dsse_envelope(const std::string& public_key_or_cert_pem,
     bool ok = false;
     if (EVP_DigestVerifyInit(mctx, nullptr, EVP_sha256(), nullptr, pkey) == 1 &&
         EVP_DigestVerifyUpdate(mctx, pae.data(), pae.size()) == 1 &&
-        EVP_DigestVerifyFinal(mctx, sig_b64->data(), sig_b64->size()) == 1) {
+        EVP_DigestVerifyFinal(mctx,
+                              reinterpret_cast<const unsigned char*>(sig_b64->data()),
+                              sig_b64->size()) == 1) {
         ok = true;
     }
 

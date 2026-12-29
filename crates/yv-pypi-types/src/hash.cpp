@@ -357,7 +357,7 @@ HashDigest HashDigest::from_hex(HashAlgorithm algorithm, std::string_view hex) {
     if (hex.size() != expected_len) {
         throw HashError{
             HashError::Kind::InvalidLength,
-            "Invalid digest length for " + std::string(to_string(algorithm)) +
+            "Invalid digest length for " + std::string(yv::pypi::to_string(algorithm)) +
                 ": expected " + std::to_string(expected_len) + " hex characters, got " +
                 std::to_string(hex.size()),
             std::string(hex)
@@ -387,7 +387,7 @@ std::vector<uint8_t> HashDigest::decode() const {
 }
 
 std::string HashDigest::to_string() const {
-    return std::string(to_string(algorithm_)) + "=" + digest_;
+    return std::string(yv::pypi::to_string(algorithm_)) + "=" + digest_;
 }
 
 std::vector<uint8_t> HashDigest::compute_bytes(HashAlgorithm algorithm,
@@ -421,7 +421,7 @@ std::vector<uint8_t> HashDigest::compute_bytes(HashAlgorithm algorithm,
     if (!md) {
         throw HashError{
             HashError::Kind::OpenSslError,
-            "OpenSSL digest unavailable for algorithm: " + std::string(to_string(algorithm))
+            "OpenSSL digest unavailable for algorithm: " + std::string(yv::pypi::to_string(algorithm))
         };
     }
     std::unique_ptr<EVP_MD_CTX, EvpCtxDeleter> ctx(EVP_MD_CTX_new());
@@ -509,7 +509,7 @@ std::vector<uint8_t> HashDigest::compute_file(HashAlgorithm algorithm,
     if (!md) {
         throw HashError{
             HashError::Kind::OpenSslError,
-            "OpenSSL digest unavailable for algorithm: " + std::string(to_string(algorithm))
+            "OpenSSL digest unavailable for algorithm: " + std::string(yv::pypi::to_string(algorithm))
         };
     }
     std::unique_ptr<EVP_MD_CTX, EvpCtxDeleter> ctx(EVP_MD_CTX_new());

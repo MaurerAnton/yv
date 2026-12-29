@@ -220,10 +220,14 @@ std::optional<FieldClass> field_class(std::string_view field_name, MetadataVersi
     }
     if (name == "license-files" || name == "license-expression" ||
         name == "import-name" || name == "import-namespace") {
-        return (version >= MetadataVersion{2, 4}) ? FieldClass::Optional : std::nullopt;
+        return (version >= MetadataVersion{2, 4})
+            ? std::optional<FieldClass>(FieldClass::Optional)
+            : std::nullopt;
     }
     if (name == "dynamic") {
-        return (version >= MetadataVersion{2, 2}) ? FieldClass::Optional : std::nullopt;
+        return (version >= MetadataVersion{2, 2})
+            ? std::optional<FieldClass>(FieldClass::Optional)
+            : std::nullopt;
     }
     return std::nullopt;
 }
@@ -643,8 +647,8 @@ ResolutionMetadata Metadata23::parse_resolution(std::string_view content) {
         auto parsed = MetadataVersion::parse(*mv);
         if (parsed < MetadataVersion{2, 2}) {
             throw MetadataError(MetadataError::Kind::UnsupportedMetadataVersion,
-                                "Reading metadata from `PKG-INFO` requires Metadata 2.2 or later (found: " +
-                                    mv->c_str() + ")",
+                                std::string("Reading metadata from `PKG-INFO` requires Metadata 2.2 or later (found: ") +
+                                    *mv + ")",
                                 "Metadata-Version");
         }
     }

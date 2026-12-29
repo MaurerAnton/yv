@@ -184,8 +184,12 @@ inline void cache_key(int8_t v, CacheKeyHasher& h) { h.write_i8(v); }
 inline void cache_key(int16_t v, CacheKeyHasher& h) { h.write_i16(v); }
 inline void cache_key(int32_t v, CacheKeyHasher& h) { h.write_i32(v); }
 inline void cache_key(int64_t v, CacheKeyHasher& h) { h.write_i64(v); }
-inline void cache_key(std::size_t v, CacheKeyHasher& h) { h.write_usize(v); }
-inline void cache_key(std::ptrdiff_t v, CacheKeyHasher& h) { h.write_isize(v); }
+template <typename T>
+    requires (std::same_as<T, std::size_t> && !std::same_as<std::size_t, uint64_t> && !std::same_as<std::size_t, uint32_t>)
+inline void cache_key(T v, CacheKeyHasher& h) { h.write_usize(v); }
+template <typename T>
+    requires (std::same_as<T, std::ptrdiff_t> && !std::same_as<std::ptrdiff_t, int64_t> && !std::same_as<std::ptrdiff_t, int32_t>)
+inline void cache_key(T v, CacheKeyHasher& h) { h.write_isize(v); }
 
 /// Rust-Hash-compatible string encoding (appends 0xff terminator).
 inline void cache_key_str(std::string_view v, CacheKeyHasher& h) {
@@ -348,7 +352,7 @@ public:
 
     void cache_key(CacheKeyHasher& h) const {
         yv::cache_key::cache_key(_url, h);
-        if (_lfs == true) cache_key(uint8_t(1), h);
+        if (_lfs == true) yv::cache_key::cache_key(uint8_t(1), h);
     }
 
     bool operator==(const RepositoryUrl& o) const { return _url == o._url && _lfs == o._lfs; }

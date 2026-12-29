@@ -224,7 +224,7 @@ struct EnvVars {
     static constexpr std::string_view PYTHONHOME = "PYTHONHOME";
     static constexpr std::string_view PYTHONEXECUTABLE = "PYTHONEXECUTABLE";
     static constexpr std::string_view PYVENV_LAUNCHER = "__PYVENV_LAUNCHER__";
-    static constexpr std::string_view LC_ALL = "LC_ALL";
+    static constexpr std::string_view ENV_LC_ALL = "LC_ALL";
     static constexpr std::string_view CI = "CI";
     static constexpr std::string_view BUILD_BUILDID = "BUILD_BUILDID";
     static constexpr std::string_view BUILD_ID = "BUILD_ID";
@@ -335,6 +335,8 @@ struct EnvVars {
     static constexpr std::string_view UV_NO_HARDLINKS = "UV_NO_HARDLINKS";
     static constexpr std::string_view UV_SKIP_LOCK_CHECK = "UV_SKIP_LOCK_CHECK";
     static constexpr std::string_view UV_LOG = "UV_LOG";
+    static constexpr std::string_view UV_ASTRAL_MIRROR_URL = "UV_ASTRAL_MIRROR_URL";
+    static constexpr std::string_view YV_PREVIEW = "YV_PREVIEW";
 };
 
 // === Astral mirror support ===

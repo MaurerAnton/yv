@@ -130,7 +130,7 @@ std::map<std::string, std::string> EnvFile::parse_dotenv(
     std::string_view content,
     const std::map<std::string, std::string>& base_env) {
     std::map<std::string, std::string> result;
-    std::istringstream input(std::string(content));
+    std::istringstream input{std::string(content)};
     std::string line;
 
     while (std::getline(input, line)) {

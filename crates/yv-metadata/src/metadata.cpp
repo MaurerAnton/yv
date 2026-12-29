@@ -32,8 +32,7 @@ std::variant<DistInfoStem, MetadataError> DistInfoStem::parse(std::string_view f
                              "Invalid package name in .dist-info stem: " + s,
                              std::string(filename), s);
     }
-    auto ver_res = yv::Version::parse(stem.substr(dash + 1));
-    if (auto* ver = std::get_if<yv::Version>(&ver_res)) {
+    if (auto ver = yv::Version::try_parse(stem.substr(dash + 1))) {
         return DistInfoStem(*name_res, *ver);
     }
     return MetadataError(MetadataError::Kind::VersionMismatch,
@@ -60,8 +59,7 @@ std::variant<DistInfoStem, MetadataError> DistInfoStem::parse_with_hint(
     if (stem_lower.size() > prefix.size() &&
         stem_lower.compare(0, prefix.size(), prefix) == 0) {
         std::string ver_part = stem.substr(prefix.size());
-        auto ver_res = yv::Version::parse(ver_part);
-        if (auto* ver = std::get_if<yv::Version>(&ver_res)) {
+        if (auto ver = yv::Version::try_parse(ver_part)) {
             return DistInfoStem(hint, *ver);
         }
         return MetadataError(MetadataError::Kind::VersionMismatch,
@@ -98,8 +96,7 @@ std::optional<MetadataError> validate_metadata(
     }
 
     // Проверка версии пакета (PEP 440).
-    auto actual_ver = yv::Version::parse(metadata.version);
-    if (auto* av = std::get_if<yv::Version>(&actual_ver)) {
+    if (auto av = yv::Version::try_parse(metadata.version)) {
         if (*av != expected.version) {
             return MetadataError(MetadataError::Kind::VersionMismatch,
                                  "Package version mismatch between filename and METADATA: expected " +

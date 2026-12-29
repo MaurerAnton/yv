@@ -222,7 +222,10 @@ private:
         }
 
         if (alt->branches.size() == 1) {
-            return alt->branches[0];
+            auto seq_node = std::make_shared<Node>();
+            seq_node->kind = Node::Kind::Sequence;
+            seq_node->branches.push_back(std::move(alt->branches[0]));
+            return seq_node;
         }
         return alt;
     }
@@ -431,7 +434,9 @@ struct Matcher {
     bool match_node(const Node& node, std::size_t pos, std::size_t& final_pos) const {
         if (node.kind == Node::Kind::Sequence) {
             std::vector<std::size_t> ends;
-            match_seq(node.branches, 0, pos, ends);
+            for (const auto& seq : node.branches) {
+                match_seq(seq, 0, pos, ends);
+            }
             for (std::size_t e : ends) {
                 if (e == text.size()) {
                     final_pos = e;
@@ -465,7 +470,12 @@ struct Matcher {
             return true;
         }
         if (node.kind == Node::Kind::Sequence) {
-            return can_consume_seq_prefix(node.branches, 0, pos, prefix_len);
+            for (const auto& seq : node.branches) {
+                if (can_consume_seq_prefix(seq, 0, pos, prefix_len)) {
+                    return true;
+                }
+            }
+            return false;
         }
         if (node.kind == Node::Kind::Alternation) {
             for (const auto& br : node.branches) {
@@ -536,9 +546,15 @@ struct Matcher {
                 }
                 return false;
             }
-            case Node::Kind::Sequence:
-                return can_consume_seq_prefix(node.branches, 0, pos, prefix_len) &&
-                       can_consume_seq_prefix(seq, idx + 1, pos, prefix_len);
+            case Node::Kind::Sequence: {
+                for (const auto& node_seq : node.branches) {
+                    if (can_consume_seq_prefix(node_seq, 0, pos, prefix_len) &&
+                        can_consume_seq_prefix(seq, idx + 1, pos, prefix_len)) {
+                        return true;
+                    }
+                }
+                return false;
+            }
         }
         return false;
     }
@@ -593,9 +609,17 @@ struct Matcher {
                     pos = saved;
                 }
                 return false;
-            case Node::Kind::Sequence:
-                return consume_branch_to_prefix(node.branches, 0, pos, prefix_len) &&
-                       consume_branch_to_prefix(br, idx + 1, pos, prefix_len);
+            case Node::Kind::Sequence: {
+                for (const auto& node_br : node.branches) {
+                    std::size_t saved_pos = pos;
+                    if (consume_branch_to_prefix(node_br, 0, pos, prefix_len) &&
+                        consume_branch_to_prefix(br, idx + 1, pos, prefix_len)) {
+                        return true;
+                    }
+                    pos = saved_pos;
+                }
+                return false;
+            }
         }
         return false;
     }

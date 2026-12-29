@@ -93,9 +93,8 @@ BuildBackendConfig::from_pyproject_toml(std::string_view content) {
     cfg.build_backend = "setuptools.build_meta:__legacy__";
 
     try {
-        ::toml::table tbl;
-        std::istringstream iss{std::string(content)};
-        tbl = ::toml::parse(iss);
+        ::toml::value doc = ::toml::parse(std::string(content));
+        const auto& tbl = doc.as_table();
 
         auto bs_it = tbl.find("build-system");
         if (bs_it != tbl.end() && bs_it->second.is_table()) {
@@ -116,10 +115,10 @@ BuildBackendConfig::from_pyproject_toml(std::string_view content) {
                             "`build-system.requires` must contain only strings",
                             cfg.build_backend, "config");
                     }
-                    const std::string raw = item.as_string().str;
+                    const std::string raw = item.as_string();
                     cfg.requires_raw.push_back(raw);
                     try {
-                        cfg.requires.push_back(yv::Requirement::parse(raw));
+                        cfg.requires_.push_back(yv::Requirement::parse(raw));
                     } catch (const std::exception&) {
                         return BuildFrontendError(
                             BuildFrontendErrorKind::InvalidPyproject,
@@ -136,7 +135,7 @@ BuildBackendConfig::from_pyproject_toml(std::string_view content) {
                         "`build-system.build-backend` must be a string",
                         cfg.build_backend, "config");
                 }
-                const std::string be = be_it->second.as_string().str;
+                const std::string be = be_it->second.as_string();
                 if (be.empty()) {
                     return BuildFrontendError(
                         BuildFrontendErrorKind::InvalidPyproject,
@@ -160,7 +159,7 @@ BuildBackendConfig::from_pyproject_toml(std::string_view content) {
                         "`build-system.backend-path` entries must be strings",
                         cfg.build_backend, "config");
                 }
-                cfg.backend_path = first.as_string().str;
+                cfg.backend_path = first.as_string();
             }
         }
     } catch (const std::exception& e) {

@@ -83,8 +83,8 @@ void test_libc_version() {
     auto ver = std::get<LibcVersion>(v);
     assert(ver.major == 2 && ver.minor == 31);
     assert(ver.to_string() == "2.31");
-    assert(ver > LibcVersion{2, 9});
-    assert(ver < LibcVersion{3, 0});
+    assert((ver > LibcVersion{2, 9}));
+    assert((ver < LibcVersion{3, 0}));
 
     for (const char* bad : {"", "2", "2.", ".31", "2.31.0", ">=2.31", "+2.31", "2.-1", "2.65536"}) {
         auto r = LibcVersion::parse(bad);

@@ -1,6 +1,7 @@
 // yv-build-backend: чистые C++ детерминированные ZIP и POSIX ustar TAR.GZ писатели
 
 #include "yv/build_backend/archive_writer.hpp"
+#include "yv/build_backend/settings.hpp"
 
 #include <algorithm>
 #include <array>

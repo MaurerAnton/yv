@@ -37,8 +37,7 @@ namespace fs = std::filesystem;
         auto _b = (b);                                                                   \
         if (!(_a == _b)) {                                                               \
             std::cerr << "FAIL: " << #a << " == " << #b << " at " << __FILE__ << ":"     \
-                      << __LINE__ << "\n  lhs: [" << _a << "]\n  rhs: [" << _b << "]"   \
-                      << std::endl;                                                      \
+                      << __LINE__ << std::endl;                                          \
             std::exit(1);                                                                \
         }                                                                                \
     } while (0)
@@ -233,7 +232,7 @@ static void test_display_safe_url() {
     {
         auto u1 = yv::DisplaySafeUrl::parse("https://EXAMPLE.COM/simple/");
         auto u2 = yv::DisplaySafeUrl::parse("https://example.com/simple/");
-        CHECK(u1 == u2);
+        CHECK(u1.to_raw_string() == u2.to_raw_string());
         std::hash<yv::DisplaySafeUrl> h;
         CHECK_EQ(h(u1), h(u2));
     }
@@ -778,19 +777,19 @@ static void test_git_types() {
         CHECK(r_default.as_str().has_value() == false);
         CHECK_EQ(r_default.as_rev(), "HEAD");
 
-        auto r_named = GitReference::from_rev("refs/pull/493/head");
+        auto r_named = GitReference::from_rev(std::string_view("refs/pull/493/head"));
         CHECK(r_named.kind == GitReference::Kind::NamedRef);
         CHECK_EQ(*r_named.as_str(), "refs/pull/493/head");
 
-        auto r_commit = GitReference::from_rev("0dacfd662c64cb4ceb16e6cf65a157a8b715b979");
+        auto r_commit = GitReference::from_rev(std::string_view("0dacfd662c64cb4ceb16e6cf65a157a8b715b979"));
         CHECK(r_commit.kind == GitReference::Kind::Commit);
         CHECK(r_commit.is_full_commit());
         CHECK(r_commit.as_commit().has_value());
 
-        auto r_short = GitReference::from_rev("0dacfd6");
+        auto r_short = GitReference::from_rev(std::string_view("0dacfd6"));
         CHECK(r_short.kind == GitReference::Kind::BranchOrTagOrCommit);
 
-        auto r_branch = GitReference::from_rev("main");
+        auto r_branch = GitReference::from_rev(std::string_view("main"));
         CHECK(r_branch.kind == GitReference::Kind::BranchOrTag);
 
         // URL percent-encoding matches Python quote(rev, safe="/")

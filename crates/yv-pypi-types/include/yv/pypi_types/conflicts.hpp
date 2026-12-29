@@ -208,8 +208,6 @@ public:
     Conflicts() = default;
     explicit Conflicts(std::vector<ConflictSet> sets) : sets_(std::move(sets)) {}
 
-    static Conflicts empty() { return Conflicts{}; }
-
     bool empty() const noexcept { return sets_.empty(); }
     bool is_empty() const noexcept { return sets_.empty(); }
     std::size_t len() const noexcept { return sets_.size(); }

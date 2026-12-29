@@ -24,7 +24,7 @@ std::vector<std::string> read_string_array(const ::toml::value& v, std::string_v
                                 "Expected string element in `" + std::string(field_name) + "`",
                                 std::string(field_name));
         }
-        out.push_back(item.as_string().str);
+        out.push_back(item.as_string());
     }
     return out;
 }
@@ -58,23 +58,23 @@ ResolutionMetadata ResolutionMetadata::from_pyproject_toml(std::string_view cont
     ResolutionMetadata res;
 
     auto name_it = tbl.find("name");
-    if (name_it == tbl.end() || !name_it->second.is_string() || name_it->second.as_string().str.empty()) {
+    if (name_it == tbl.end() || !name_it->second.is_string() || name_it->second.as_string().empty()) {
         throw MetadataError(MetadataError::Kind::MissingName,
                             "`pyproject.toml` is using the `[project]` table, but the required `project.name` field is not set");
     }
-    res.name = PackageName::parse(name_it->second.as_string().str);
+    res.name = PackageName::parse(name_it->second.as_string());
 
     // Проверка на поэзию без project.version (паритет с upstream MetadataError::PoetrySyntax).
     auto ver_it = tbl.find("version");
     if (ver_it != tbl.end() && ver_it->second.is_string()) {
-        res.version = Version::parse(ver_it->second.as_string().str);
+        res.version = Version::parse(ver_it->second.as_string());
     } else {
         // Если версия помечена как dynamic в pyproject.toml — оставляем 0.0.0 до загрузки из БД.
         auto dyn_it = tbl.find("dynamic");
         bool version_dynamic = false;
         if (dyn_it != tbl.end() && dyn_it->second.is_array()) {
             for (const auto& d : dyn_it->second.as_array()) {
-                if (d.is_string() && d.as_string().str == "version") {
+                if (d.is_string() && d.as_string() == "version") {
                     version_dynamic = true;
                     break;
                 }
@@ -98,7 +98,7 @@ ResolutionMetadata ResolutionMetadata::from_pyproject_toml(std::string_view cont
 
     auto rp_it = tbl.find("requires-python");
     if (rp_it != tbl.end() && rp_it->second.is_string()) {
-        res.requires_python = VersionSpecifiers::parse(rp_it->second.as_string().str);
+        res.requires_python = VersionSpecifiers::parse(rp_it->second.as_string());
     }
 
     // PEP 621 optional-dependencies -> provides-extra.
@@ -136,8 +136,8 @@ BuildRequires BuildRequires::from_pyproject_toml(std::string_view content,
         const auto& tbl = project->as_table();
         if (auto name_it = tbl.find("name");
             name_it != tbl.end() && name_it->second.is_string() &&
-            !name_it->second.as_string().str.empty()) {
-            br.name = PackageName::parse(name_it->second.as_string().str);
+            !name_it->second.as_string().empty()) {
+            br.name = PackageName::parse(name_it->second.as_string());
         }
     }
 

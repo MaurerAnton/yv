@@ -99,7 +99,7 @@ std::shared_ptr<std::mutex> GitResolver::mutex_for_lock_path(const std::string& 
     return it->second;
 }
 
-void GitResolver::insert(const RepositoryReference& reference, GitOid sha) {
+void GitResolver::insert(const RepositoryReference& reference, GitOid sha) const {
     std::lock_guard<std::mutex> lock(state_->map_mutex);
     state_->resolved.insert_or_assign(reference_key(reference), std::move(sha));
 }

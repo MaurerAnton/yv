@@ -121,13 +121,6 @@ inline std::optional<Operator> parse_operator(std::string_view s) {
 
 enum class PrereleaseKind : uint8_t { Alpha, Beta, Rc };
 
-struct Prerelease {
-    PrereleaseKind kind;
-    uint64_t number;
-
-    auto operator<=>(const Prerelease&) const = default;
-};
-
 inline std::string prerelease_kind_str(PrereleaseKind kind) {
     using enum PrereleaseKind;
     switch (kind) {
@@ -137,6 +130,51 @@ inline std::string prerelease_kind_str(PrereleaseKind kind) {
     }
     return "?";
 }
+
+struct Prerelease {
+    PrereleaseKind kind{PrereleaseKind::Alpha};
+    uint64_t number{0};
+
+    /// Строковое представление пререлиза в каноническом формате PEP 440 (`a1`, `b2`, `rc3`).
+    std::string to_string() const {
+        return prerelease_kind_str(kind) + std::to_string(number);
+    }
+
+    /// Разобрать суффикс пререлиза (`a`, `alpha`, `b`, `beta`, `c`, `rc`, `pre`, `preview` + номер).
+    static std::optional<Prerelease> parse(std::string_view s) {
+        if (s.empty()) return std::nullopt;
+        std::string lower;
+        lower.reserve(s.size());
+        for (unsigned char ch : s) {
+            if (ch == '.' || ch == '-' || ch == '_') continue;
+            lower.push_back(static_cast<char>(std::tolower(ch)));
+        }
+        if (lower.empty()) return std::nullopt;
+        PrereleaseKind k{};
+        std::size_t pos = 0;
+        if (lower.starts_with("alpha")) { k = PrereleaseKind::Alpha; pos = 5; }
+        else if (lower.starts_with("a")) { k = PrereleaseKind::Alpha; pos = 1; }
+        else if (lower.starts_with("beta")) { k = PrereleaseKind::Beta; pos = 4; }
+        else if (lower.starts_with("b")) { k = PrereleaseKind::Beta; pos = 1; }
+        else if (lower.starts_with("preview")) { k = PrereleaseKind::Rc; pos = 7; }
+        else if (lower.starts_with("pre")) { k = PrereleaseKind::Rc; pos = 3; }
+        else if (lower.starts_with("rc")) { k = PrereleaseKind::Rc; pos = 2; }
+        else if (lower.starts_with("c")) { k = PrereleaseKind::Rc; pos = 1; }
+        else return std::nullopt;
+
+        uint64_t num = 0;
+        if (pos < lower.size()) {
+            for (std::size_t i = pos; i < lower.size(); ++i) {
+                if (!std::isdigit(static_cast<unsigned char>(lower[i]))) return std::nullopt;
+                num = num * 10 + static_cast<uint64_t>(lower[i] - '0');
+            }
+        }
+        return Prerelease{k, num};
+    }
+
+    auto operator<=>(const Prerelease&) const = default;
+    bool operator==(const Prerelease&) const = default;
+};
 
 // ============================================================================
 // LocalSegment
@@ -232,6 +270,9 @@ public:
     // --- Методы доступа ---
     uint64_t epoch() const;
     const std::vector<uint64_t>& release() const { return release_; }
+    uint64_t major() const noexcept { return release_.size() > 0 ? release_[0] : 0; }
+    uint64_t minor() const noexcept { return release_.size() > 1 ? release_[1] : 0; }
+    uint64_t patch() const noexcept { return release_.size() > 2 ? release_[2] : 0; }
     std::vector<uint64_t> release_numbers() const;
     size_t release_len() const;
     std::optional<Prerelease> pre() const;
@@ -258,6 +299,9 @@ public:
 
     // --- Строковое представление ---
     std::string to_string() const;
+
+    bool operator==(const VersionSpecifiers& other) const = default;
+    std::strong_ordering operator<=>(const VersionSpecifiers& other) const = default;
     std::string to_pep440_string() const;
     std::string to_short_string() const;
 
@@ -365,6 +409,9 @@ public:
 
     std::string to_string() const;
 
+    bool operator==(const VersionSpecifiers& other) const = default;
+    std::strong_ordering operator<=>(const VersionSpecifiers& other) const = default;
+
     bool operator==(const VersionSpecifier& other) const;
     std::strong_ordering operator<=>(const VersionSpecifier& other) const;
 
@@ -394,6 +441,9 @@ public:
     auto end() const { return specifiers_.end(); }
 
     std::string to_string() const;
+
+    bool operator==(const VersionSpecifiers& other) const = default;
+    std::strong_ordering operator<=>(const VersionSpecifiers& other) const = default;
 
     // Extended operations
     std::vector<Version> filter(const std::vector<Version>& versions) const;
