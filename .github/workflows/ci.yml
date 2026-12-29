@@ -1,0 +1,112 @@
+name: CI
+
+on:
+  push:
+    branches: [ master, main ]
+  pull_request:
+    branches: [ master, main ]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: Build & Test (Linux GCC, C++20)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ninja-build \
+            ccache \
+            pkg-config \
+            libcurl4-openssl-dev \
+            libssl-dev \
+            zlib1g-dev \
+            libzstd-dev \
+            libbz2-dev \
+            liblzma-dev \
+            libarchive-dev \
+            libgit2-dev \
+            python3 \
+            python3-venv
+
+      - name: Cache FetchContent dependencies
+        uses: actions/cache@v4
+        with:
+          path: build/_deps
+          key: yv-deps-v1-${{ runner.os }}-${{ hashFiles('CMakeLists.txt') }}
+          restore-keys: |
+            yv-deps-v1-${{ runner.os }}-
+
+      - name: Cache ccache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: yv-ccache-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            yv-ccache-${{ runner.os }}-
+
+      - name: Configure ccache
+        run: |
+          ccache --set-config=max_size=2G
+          ccache --zero-stats
+
+      - name: Configure CMake
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DCMAKE_CXX_STANDARD=20 \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_CXX_FLAGS="-O1 -UNDEBUG"
+
+      - name: Build all targets
+        run: |
+          cmake --build build -j$(nproc)
+          ccache --show-stats
+
+      - name: Run CTest unit & integration tests
+        run: |
+          ctest --test-dir build --output-on-failure -j$(nproc)
+
+      - name: Run E2E and upstream uv parity tests
+        if: hashFiles('tests/e2e/run_e2e.py') != ''
+        run: |
+          curl -LsSf https://astral.sh/uv/install.sh | sh
+          export PATH="$HOME/.local/bin:$PATH"
+          uv --version
+          python3 tests/e2e/run_e2e.py --yv-bin build/bin/yv --uv-bin "$(which uv)"
+
+      - name: Codebase metrics summary
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import os
+          src_lines = 0
+          src_files = 0
+          test_lines = 0
+          test_files = 0
+          for root, _, files in os.walk("crates"):
+              for fn in files:
+                  if fn.endswith((".hpp", ".cpp", ".h", ".c")):
+                      src_files += 1
+                      with open(os.path.join(root, fn), errors="replace") as f:
+                          src_lines += sum(1 for _ in f)
+          for root, _, files in os.walk("tests"):
+              for fn in files:
+                  if fn.endswith((".hpp", ".cpp", ".h", ".c", ".py")):
+                      test_files += 1
+                      with open(os.path.join(root, fn), errors="replace") as f:
+                          test_lines += sum(1 for _ in f)
+          print(f"YV source: {src_files} files, {src_lines:,} lines")
+          print(f"YV tests:  {test_files} files, {test_lines:,} lines")
+          print(f"YV total:  {src_files + test_files} files, {src_lines + test_lines:,} lines")
+          PY
