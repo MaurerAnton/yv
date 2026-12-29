@@ -391,13 +391,13 @@ static void test_keyring() {
 
         // HTTP scheme fallback works, but HTTPS must not match HTTP credentials (no cross-scheme)
         auto u_http = yv::DisplaySafeUrl::parse("http://127.0.0.1:8080/basic-auth/simple/anyio/");
-        auto c3 = provider.fetch(u_http, "user");
+        auto c3 = provider.fetch(u_http, std::nullopt);
         CHECK(c3.has_value());
         CHECK_EQ(c3->username, "httpuser");
         CHECK_EQ(c3->password, "httppass");
 
         auto u_https = yv::DisplaySafeUrl::parse("https://127.0.0.1:8080/basic-auth/simple/anyio/");
-        CHECK(provider.fetch(u_https, "user").has_value() == false);
+        CHECK(provider.fetch(u_https, std::nullopt).has_value() == false);
     }
 
     // Disabled provider returns nullopt

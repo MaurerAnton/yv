@@ -242,7 +242,7 @@ void SitePackages::scan_directory(const fs::path& sp_dir, SitePackages& out) {
             dist_name = stem;
         }
 
-        auto meta = read_core_metadata(dir);
+        auto meta = read_core_metadata(dir / "METADATA");
         if (meta.has_value()) {
             if (!meta->name.empty()) dist_name = meta->name;
             if (!meta->version.empty()) dist_ver = meta->version;

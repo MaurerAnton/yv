@@ -68,11 +68,21 @@ yv::dist::PackageId make_package_id(const Package& pkg) {
 }
 
 yv::dist::File make_file(const std::string& filename,
+                         const std::string& url,
                          const std::string& hash,
                          std::optional<std::uint64_t> size,
                          const std::optional<std::string>& upload_time) {
+    (void)upload_time;
+    yv::pypi::Hashes hashes;
     std::string sha256 = strip_sha256_prefix(hash);
-    return yv::dist::File(filename, size.value_or(0), std::move(sha256));
+    if (!sha256.empty()) {
+        hashes.sha256 = yv::SmallString(sha256);
+    }
+    yv::dist::FileLocation loc =
+        (!url.empty() && url.find("://") != std::string::npos)
+            ? yv::dist::FileLocation::absolute(url)
+            : yv::dist::FileLocation::relative(url.empty() ? filename : url);
+    return yv::dist::File(filename, std::move(loc), std::move(hashes), std::nullopt, size);
 }
 
 std::optional<yv::dist::Dist> build_direct_url_wheel(const Wheel& w) {
@@ -98,7 +108,7 @@ std::optional<yv::dist::Dist> build_dist_for_package(const Package& pkg) {
                 RegistryBuiltWheel rw;
                 rw.filename = w.filename();
                 rw.file = std::make_shared<File>(
-                    make_file(rw.filename, w.hash, w.size, w.upload_time));
+                    make_file(rw.filename, w.url, w.hash, w.size, w.upload_time));
                 rw.index = idx;
                 rw.parsed_filename = w.parsed_filename();
                 if (auto v = yv::Version::try_parse(pkg.version)) rw.version = *v;
@@ -113,7 +123,7 @@ std::optional<yv::dist::Dist> build_dist_for_package(const Package& pkg) {
             rsd.version = pkg.version;
             std::string fname = pkg.sdist->filename();
             rsd.file = std::make_shared<File>(make_file(
-                fname, pkg.sdist->hash, pkg.sdist->size, pkg.sdist->upload_time));
+                fname, pkg.sdist->url, pkg.sdist->hash, pkg.sdist->size, pkg.sdist->upload_time));
             rsd.ext = parse_source_dist_extension(fname).value_or(SourceDistExtension::TarGz);
             rsd.index = idx;
             SourceDist sd;

@@ -77,12 +77,14 @@ struct TreeBuilder {
 
     void compute_reachable(std::vector<const Package*>& roots) {
         std::vector<const Package*> stack;
-        for (const Package* r : roots) {
-            if (r->source.is_local()) {
-                stack.push_back(r);
-                reachable_from_roots.insert(r);
+        // В обратном режиме стартуем от всех локальных (корневых) пакетов lock-файла.
+        for (const auto& pkg : lock.packages) {
+            if (pkg.source.is_local() && pkg_passes_env(pkg)) {
+                stack.push_back(&pkg);
+                reachable_from_roots.insert(&pkg);
             }
         }
+        (void)roots;
         while (!stack.empty()) {
             const Package* cur = stack.back();
             stack.pop_back();

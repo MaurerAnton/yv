@@ -36,18 +36,30 @@ std::vector<yv::lock::RootRequirement> LockTarget::root_requirements() const {
             rr.name = pkg_name.normalized();
             if (member.metadata.has_value()) {
                 rr.version = member.metadata->version;
-                rr.dependencies = member.metadata->dependencies;
-                for (const auto& [_, deps] : member.metadata->optional_dependencies) {
-                    rr.optional_dependencies.insert(
-                        rr.optional_dependencies.end(), deps.begin(), deps.end());
+                for (const auto& dep_str : member.metadata->dependencies) {
+                    try {
+                        rr.dependencies.push_back(yv::Requirement::parse(dep_str).name);
+                    } catch (...) {
+                        rr.dependencies.push_back(dep_str);
+                    }
+                }
+                for (const auto& [ex_name, deps] : member.metadata->optional_dependencies) {
+                    if (!deps.empty()) {
+                        rr.optional_dependencies.push_back(ex_name.as_str());
+                    }
                 }
             }
             if (member.pyproject_toml.dependency_groups.has_value()) {
-                for (const auto& [_, specs] : member.pyproject_toml.dependency_groups->entries) {
+                for (const auto& [grp_name, specs] : member.pyproject_toml.dependency_groups->entries) {
+                    bool has_req = false;
                     for (const auto& sp : specs) {
                         if (sp.kind == yv::pypi::DependencyGroupSpecifier::Kind::Requirement) {
-                            rr.dev_dependencies.push_back(sp.requirement_str);
+                            has_req = true;
+                            break;
                         }
+                    }
+                    if (has_req) {
+                        rr.dev_dependencies.push_back(grp_name.as_str());
                     }
                 }
             }
