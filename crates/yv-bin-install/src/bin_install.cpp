@@ -1066,7 +1066,7 @@ fs::path bin_install_from_urls(Binary binary,
         return target_path;
     }
 
-    yv::NoopReporter default_reporter;
+    NoopReporter default_reporter;
     Reporter* active_reporter = reporter ? reporter : &default_reporter;
 
     BinInstallError last_error(ErrorKind::Download, "Failed to install binary");

@@ -67,7 +67,7 @@ struct ParsedPathUrl {
     std::strong_ordering operator<=>(const ParsedPathUrl& o) const {
         if (auto c = url <=> o.url; c != 0) return c;
         if (auto c = install_path.generic_string() <=> o.install_path.generic_string(); c != 0) return c;
-        return ext.as_str() <=> o.ext.as_str();
+        return ext.name() <=> o.ext.name();
     }
 };
 

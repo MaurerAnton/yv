@@ -93,12 +93,12 @@ void test_refresh_policies() {
     assert(!r_pkgs.contains_package("numpy"));
 
     // combine: Packages + All => All с максимальным timestamp
-    auto r_comb1 = Refresh::packages({"a"}, {}, t1).combine(Refresh::all(t2));
+    auto r_comb1 = Refresh::packages(std::vector<std::string>{"a"}, std::vector<std::filesystem::path>{}, t1).combine(Refresh::all(t2));
     assert(r_comb1.kind == RefreshKind::All);
     assert(r_comb1.timestamp == t2);
 
     // combine: Packages + Packages => объединение пакетов
-    auto r_comb2 = Refresh::packages({"a"}, {}, t1).combine(Refresh::packages({"b"}, {}, t2));
+    auto r_comb2 = Refresh::packages(std::vector<std::string>{"a"}, std::vector<std::filesystem::path>{}, t1).combine(Refresh::packages(std::vector<std::string>{"b"}, std::vector<std::filesystem::path>{}, t2));
     assert(r_comb2.kind == RefreshKind::Packages);
     assert(r_comb2.contains_package("a"));
     assert(r_comb2.contains_package("b"));

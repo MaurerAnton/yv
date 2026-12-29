@@ -17,6 +17,9 @@
 #include <nlohmann/json.hpp>
 
 using namespace yv::audit;
+using yv::DisplaySafeUrl;
+using yv::PackageName;
+using yv::Version;
 namespace fs = std::filesystem;
 using json = nlohmann::json;
 
@@ -112,7 +115,7 @@ void test_types_and_ids() {
 
     auto dep_git = dep.with_source(DependencySource::Git);
     CHECK_EQ(dep_git.source(), DependencySource::Git);
-    CHECK(*dep_git.name() == dep.name());
+    CHECK(dep_git.name() == dep.name());
 
     std::cout << "  PASS: VulnerabilityID, AdverseStatus, Dependency\n";
 }

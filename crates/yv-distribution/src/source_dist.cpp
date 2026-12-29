@@ -1,6 +1,7 @@
 // Реализация SourceDistBuilder: проверка свежести CacheInfo и подготовка дерева исходников
 // (локальный каталог, локальный архив, Git, прямой URL, реестровый sdist).
 
+#include "yv/distribution/registry_wheel.hpp"
 #include "yv/distribution/source_dist.hpp"
 
 #include "yv/cache_key.hpp"
@@ -131,7 +132,7 @@ std::variant<PreparedSourceTree, DistError> SourceDistBuilder::prepare_source_tr
     // --- 1. Локальный каталог (DirectorySourceDist) ---
     if (auto* dir_dist = std::get_if<DirectorySourceDist>(&sdist.inner())) {
         fs::path root(dir_dist->install_path);
-        if (!dir_dist->subdirectory.empty()) {
+        if (dir_dist->subdirectory.has_value() && !dir_dist->subdirectory->empty()) {
             root /= *dir_dist->subdirectory;
         }
         if (!fs::exists(root)) {

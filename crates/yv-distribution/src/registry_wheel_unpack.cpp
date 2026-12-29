@@ -1,6 +1,7 @@
 // Реализация распаковки, скачивания и чтения метаданных BuiltWheelIndex.
 
 #include "yv/distribution/registry_wheel.hpp"
+#include "yv/distribution/source_dist.hpp"
 
 #include "yv/client/linehaul.hpp"
 #include "yv/extract.hpp"

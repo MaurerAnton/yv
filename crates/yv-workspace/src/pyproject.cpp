@@ -78,7 +78,7 @@ PyProjectToml PyProjectToml::from_toml_str(std::string_view raw, std::string_vie
     if (auto it = tbl.find("dependency-groups"); it != tbl.end() && it->second.is_table()) {
         yv::pypi::DependencyGroups groups;
         for (const auto& [grp_key, val] : it->second.as_table()) {
-            GroupName gname = GroupName::parse(grp_key.str());
+            GroupName gname = GroupName::parse(grp_key);
             std::vector<yv::pypi::DependencyGroupSpecifier> specs;
             if (val.is_array()) {
                 for (const auto& elem : val.as_array()) {

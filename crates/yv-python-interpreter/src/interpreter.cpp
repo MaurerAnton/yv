@@ -95,9 +95,7 @@ std::optional<yv::Prerelease> parse_prerelease(const std::string& level, int ser
     else if (level == "candidate" || level == "c" || level == "rc") prefix = "rc";
     else return std::nullopt;
     std::string full = prefix + std::to_string(serial);
-    auto parsed = yv::Prerelease::parse(full);
-    if (auto* p = std::get_if<yv::Prerelease>(&parsed)) return *p;
-    return std::nullopt;
+    return yv::Prerelease::parse(full);
 }
 
 // Отобразить sys.implementation.name -> каноническое implementation_name

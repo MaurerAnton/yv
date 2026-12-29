@@ -299,9 +299,6 @@ public:
 
     // --- Строковое представление ---
     std::string to_string() const;
-
-    bool operator==(const VersionSpecifiers& other) const = default;
-    std::strong_ordering operator<=>(const VersionSpecifiers& other) const = default;
     std::string to_pep440_string() const;
     std::string to_short_string() const;
 
@@ -408,9 +405,6 @@ public:
     std::string operator_string() const;
 
     std::string to_string() const;
-
-    bool operator==(const VersionSpecifiers& other) const = default;
-    std::strong_ordering operator<=>(const VersionSpecifiers& other) const = default;
 
     bool operator==(const VersionSpecifier& other) const;
     std::strong_ordering operator<=>(const VersionSpecifier& other) const;

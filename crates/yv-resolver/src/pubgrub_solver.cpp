@@ -546,8 +546,8 @@ DependencyList InMemoryDependencyProvider::get_dependencies(const PubGrubPackage
         yv::VersionRanges r = dr;
         if (dp.is_package()) {
             if (auto ov = manifest_.find_override(dp.name())) {
-                if (ov->source.is_registry()) {
-                    r = yv::VersionRanges::from_specifiers(ov->source.specifier());
+                if (ov->source.is_registry() && ov->version_spec().has_value()) {
+                    r = yv::VersionRanges::from_specifiers(*ov->version_spec());
                 }
             }
         }

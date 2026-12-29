@@ -803,7 +803,7 @@ BuilderResult<std::vector<uint8_t>> Launcher::to_bytes(bool is_gui) const {
 BuilderResult<bool> Launcher::write_to_file(const fs::path& file_path, bool is_gui) const {
     auto bytes_res = to_bytes(is_gui);
     if (std::holds_alternative<BuilderError>(bytes_res)) {
-        return bytes_res;
+        return std::get<BuilderError>(bytes_res);
     }
     const auto& bytes = std::get<std::vector<uint8_t>>(bytes_res);
 

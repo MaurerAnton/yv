@@ -1,6 +1,7 @@
 // Совместимый API DistributionDatabase: resolve, fetch_registry_metadata,
 // fetch_direct_url_metadata, select_best_wheel.
 
+#include "yv/distribution.hpp"
 #include "yv/distribution/database.hpp"
 
 #include <algorithm>

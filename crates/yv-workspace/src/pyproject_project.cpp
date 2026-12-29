@@ -45,7 +45,7 @@ std::map<std::string, std::string> get_string_map(const ::toml::table& tbl, std:
     }
     for (const auto& [k, v] : it->second.as_table()) {
         if (v.is_string()) {
-            out.emplace(std::string(k.str()), v.as_string());
+            out.emplace(k, v.as_string());
         }
     }
     return out;
@@ -262,7 +262,7 @@ ProjectMetadata ProjectMetadata::from_toml_table(const ::toml::value& table,
             for (const auto& [ep_name, ep_val] : val.as_table()) {
                 if (ep_val.is_string()) {
                     meta.entry_points.emplace(
-                        std::make_pair(std::string(grp.str()), std::string(ep_name.str())),
+                        std::make_pair(grp, ep_name),
                         ep_val.as_string());
                 }
             }
@@ -273,7 +273,7 @@ ProjectMetadata ProjectMetadata::from_toml_table(const ::toml::value& table,
     if (auto it = tbl.find("optional-dependencies"); it != tbl.end() && it->second.is_table()) {
         for (const auto& [extra_raw, vals] : it->second.as_table()) {
             if (!vals.is_array()) continue;
-            ExtraName extra = ExtraName::parse(extra_raw.str());
+            ExtraName extra = ExtraName::parse(extra_raw);
             std::vector<std::string> reqs;
             for (const auto& elem : vals.as_array()) {
                 if (elem.is_string()) reqs.push_back(elem.as_string());
