@@ -1,97 +1,172 @@
 #pragma once
 
-#include <cstdint>
+#include "yv/redacted.hpp"
+#include "yv/static.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cctype>
+#include <concepts>
 #include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <functional>
+#include <map>
+#include <optional>
+#include <set>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
-#include <set>
-#include <map>
-#include <optional>
-#include <span>
-#include <functional>
-#include <concepts>
-#include <bitset>
-#include <array>
-#include <algorithm>
 
 namespace yv::cache_key {
 
-// === SeaHash-based CacheKeyHasher ===
-// A stable hasher producing u64 output, used for cache key computation.
+// ── SeaHash 4.1.0 compatible CacheKeyHasher ───────────────────────────────
+//
+// Matches `seahash 4.1.0` `SeaHasher` used by upstream `uv-cache-key`.
+// Buffers incoming bytes into 32-byte chunks; flushes full 32-byte chunks
+// across lanes (a, b, c, d); at finish(), processes the remaining <32 bytes
+// cyclically in 8-byte chunks (and final <8 bytes).
 
 class CacheKeyHasher {
 public:
-    CacheKeyHasher() : _a(0x16f11fe89b0d677cULL), _b(0xb480a793d8e6c86cULL),
-                       _c(0x6fe2e5aaf078ebc9ULL), _d(0x14f994a4c5259381ULL), _len(0) {}
+    CacheKeyHasher() = default;
 
-    void write(const void* data, size_t n) {
-        auto bytes = static_cast<const uint8_t*>(data);
-        for (size_t i = 0; i < n; ++i)
-            _buf[_buf_pos++] = bytes[i];
-        if (_buf_pos == 8) {
-            uint64_t v;
-            std::memcpy(&v, _buf, 8);
-            push(v);
-            _buf_pos = 0;
+    void write(const void* data, std::size_t n) {
+        if (n == 0) return;
+        const auto* bytes = static_cast<const uint8_t*>(data);
+        written_ += n;
+        std::size_t offset = 0;
+        // If buffer already partially filled, fill to 32 bytes.
+        if (buf_len_ > 0) {
+            std::size_t take = std::min<std::size_t>(32 - buf_len_, n);
+            std::memcpy(buf_.data() + buf_len_, bytes, take);
+            buf_len_ += take;
+            offset += take;
+            if (buf_len_ == 32) {
+                flush_block_32(buf_.data());
+                buf_len_ = 0;
+            }
         }
-        _len += n;
+        // Process full 32-byte blocks directly.
+        while (n - offset >= 32) {
+            flush_block_32(bytes + offset);
+            offset += 32;
+        }
+        // Buffer remaining bytes (< 32).
+        if (offset < n) {
+            std::size_t rem = n - offset;
+            std::memcpy(buf_.data() + buf_len_, bytes + offset, rem);
+            buf_len_ += rem;
+        }
     }
 
-    void write_u8(uint8_t v)  { write(&v, 1); }
-    void write_u16(uint16_t v) { write_u8(static_cast<uint8_t>(v)); write_u8(static_cast<uint8_t>(v >> 8)); }
-    void write_u32(uint32_t v) { write_u16(static_cast<uint16_t>(v)); write_u16(static_cast<uint16_t>(v >> 16)); }
-    void write_u64(uint64_t v) { write_u32(static_cast<uint32_t>(v)); write_u32(static_cast<uint32_t>(v >> 32)); }
-    void write_u128(__uint128_t v) { write_u64(static_cast<uint64_t>(v)); write_u64(static_cast<uint64_t>(v >> 64)); }
-    void write_usize(size_t v) { if constexpr (sizeof(v) == 8) write_u64(v); else write_u32(static_cast<uint32_t>(v)); }
-    void write_i8(int8_t v)   { write_u8(static_cast<uint8_t>(v)); }
-    void write_i16(int16_t v)  { write_u16(static_cast<uint16_t>(v)); }
-    void write_i32(int32_t v)  { write_u32(static_cast<uint32_t>(v)); }
-    void write_i64(int64_t v)  { write_u64(static_cast<uint64_t>(v)); }
+    void write_u8(uint8_t v) { write(&v, 1); }
+    void write_u16(uint16_t v) {
+        uint8_t b[2] = {static_cast<uint8_t>(v), static_cast<uint8_t>(v >> 8)};
+        write(b, 2);
+    }
+    void write_u32(uint32_t v) {
+        uint8_t b[4] = {
+            static_cast<uint8_t>(v),
+            static_cast<uint8_t>(v >> 8),
+            static_cast<uint8_t>(v >> 16),
+            static_cast<uint8_t>(v >> 24)};
+        write(b, 4);
+    }
+    void write_u64(uint64_t v) {
+        uint8_t b[8];
+        for (int i = 0; i < 8; ++i) b[i] = static_cast<uint8_t>(v >> (i * 8));
+        write(b, 8);
+    }
+    void write_u128(__uint128_t v) {
+        write_u64(static_cast<uint64_t>(v));
+        write_u64(static_cast<uint64_t>(v >> 64));
+    }
+    void write_usize(std::size_t v) {
+        if constexpr (sizeof(std::size_t) == 8) write_u64(v);
+        else write_u32(static_cast<uint32_t>(v));
+    }
+    void write_i8(int8_t v) { write_u8(static_cast<uint8_t>(v)); }
+    void write_i16(int16_t v) { write_u16(static_cast<uint16_t>(v)); }
+    void write_i32(int32_t v) { write_u32(static_cast<uint32_t>(v)); }
+    void write_i64(int64_t v) { write_u64(static_cast<uint64_t>(v)); }
     void write_i128(__int128_t v) { write_u128(static_cast<__uint128_t>(v)); }
-    void write_isize(ptrdiff_t v) { if constexpr (sizeof(v) == 8) write_i64(v); else write_i32(static_cast<int32_t>(v)); }
+    void write_isize(std::ptrdiff_t v) {
+        if constexpr (sizeof(std::ptrdiff_t) == 8) write_i64(v);
+        else write_i32(static_cast<int32_t>(v));
+    }
 
-    uint64_t finish() {
-        // Flush remaining bytes
-        if (_buf_pos > 0) {
+    /// Write a Rust-Hash-compatible string (bytes + 0xff terminator).
+    void write_str(std::string_view s) {
+        write(s.data(), s.size());
+        write_u8(0xff);
+    }
+
+    uint64_t finish() const {
+        uint64_t a = a_, b = b_, c = c_, d = d_;
+        std::size_t pos = 0;
+        std::size_t lane = 0;
+        while (buf_len_ - pos >= 8) {
             uint64_t v = 0;
-            std::memcpy(&v, _buf, _buf_pos);
-            push(v);
+            std::memcpy(&v, buf_.data() + pos, 8);
+            switch (lane % 4) {
+                case 0: a = diffuse(a ^ v); break;
+                case 1: b = diffuse(b ^ v); break;
+                case 2: c = diffuse(c ^ v); break;
+                case 3: d = diffuse(d ^ v); break;
+            }
+            pos += 8;
+            ++lane;
         }
-        return diffuse(_a ^ _b ^ _c ^ _d ^ _len);
+        if (pos < buf_len_) {
+            uint64_t v = 0;
+            std::memcpy(&v, buf_.data() + pos, buf_len_ - pos);
+            switch (lane % 4) {
+                case 0: a = diffuse(a ^ v); break;
+                case 1: b = diffuse(b ^ v); break;
+                case 2: c = diffuse(c ^ v); break;
+                case 3: d = diffuse(d ^ v); break;
+            }
+        }
+        return diffuse(a ^ b ^ c ^ d ^ static_cast<uint64_t>(written_));
     }
 
 private:
-    static inline uint64_t diffuse(uint64_t v) {
-        v ^= v >> 32;
-        v *= 0xe9846af9b1a615dULL;
-        v ^= v >> 32;
-        v *= 0xe9846af9b1a615dULL;
-        v ^= v >> 28;
-        return v;
+    static inline uint64_t diffuse(uint64_t x) {
+        constexpr uint64_t kMul = 0x6eed0e9da4d94a4fULL;
+        x *= kMul;
+        uint64_t s1 = x >> 32;
+        uint64_t s2 = x >> 60;
+        x ^= s1 >> s2;
+        x *= kMul;
+        return x;
     }
 
-    void push(uint64_t x) {
-        _a ^= x;
-        uint64_t y = _d;
-        _d = _c;
-        _c = _b;
-        _b = ((y << 44) | (y >> 20));
-        _b ^= _a;
-        uint64_t t = _a;
-        _a = ((_a << 1) | (_a >> 63));
-        _b ^= t;
-        _a = (_a << 24) | (_a >> 40);
-        _b = (_b << 56) | (_b >> 8);
+    void flush_block_32(const uint8_t* block) {
+        uint64_t x0 = 0, x1 = 0, x2 = 0, x3 = 0;
+        std::memcpy(&x0, block, 8);
+        std::memcpy(&x1, block + 8, 8);
+        std::memcpy(&x2, block + 16, 8);
+        std::memcpy(&x3, block + 24, 8);
+        a_ = diffuse(a_ ^ x0);
+        b_ = diffuse(b_ ^ x1);
+        c_ = diffuse(c_ ^ x2);
+        d_ = diffuse(d_ ^ x3);
     }
 
-    uint64_t _a, _b, _c, _d;
-    size_t _len = 0;
-    uint8_t _buf[8] = {};
-    int _buf_pos = 0;
+    uint64_t a_ = 0x16f11fe89b0d677cULL;
+    uint64_t b_ = 0xb480a793d8e6c86cULL;
+    uint64_t c_ = 0x6fe2e5aaf078ebc9ULL;
+    uint64_t d_ = 0x14f994a4c5259381ULL;
+    std::array<uint8_t, 32> buf_{};
+    std::size_t buf_len_ = 0;
+    std::size_t written_ = 0;
 };
 
-// === CacheKey trait ===
+// ── CacheKey concept & helpers ────────────────────────────────────────────
 
 /// Concept for types that can produce a stable cache key.
 template <typename T>
@@ -99,10 +174,8 @@ concept CacheKeyable = requires(const T& v, CacheKeyHasher& h) {
     { v.cache_key(h) } -> std::same_as<void>;
 };
 
-// === Built-in implementations ===
-
 inline void cache_key(bool v, CacheKeyHasher& h) { h.write_u8(v ? 1 : 0); }
-inline void cache_key(char v, CacheKeyHasher& h) { h.write_u32(static_cast<uint32_t>(v)); }
+inline void cache_key(char v, CacheKeyHasher& h) { h.write_u32(static_cast<uint32_t>(static_cast<unsigned char>(v))); }
 inline void cache_key(uint8_t v, CacheKeyHasher& h) { h.write_u8(v); }
 inline void cache_key(uint16_t v, CacheKeyHasher& h) { h.write_u16(v); }
 inline void cache_key(uint32_t v, CacheKeyHasher& h) { h.write_u32(v); }
@@ -111,135 +184,170 @@ inline void cache_key(int8_t v, CacheKeyHasher& h) { h.write_i8(v); }
 inline void cache_key(int16_t v, CacheKeyHasher& h) { h.write_i16(v); }
 inline void cache_key(int32_t v, CacheKeyHasher& h) { h.write_i32(v); }
 inline void cache_key(int64_t v, CacheKeyHasher& h) { h.write_i64(v); }
-inline void cache_key(size_t v, CacheKeyHasher& h) { h.write_usize(v); }
-inline void cache_key(ptrdiff_t v, CacheKeyHasher& h) { h.write_isize(v); }
+inline void cache_key(std::size_t v, CacheKeyHasher& h) { h.write_usize(v); }
+inline void cache_key(std::ptrdiff_t v, CacheKeyHasher& h) { h.write_isize(v); }
 
-inline void cache_key(std::string_view v, CacheKeyHasher& h) {
-    h.write(v.data(), v.size());
+/// Rust-Hash-compatible string encoding (appends 0xff terminator).
+inline void cache_key_str(std::string_view v, CacheKeyHasher& h) {
+    h.write_str(v);
 }
+
 inline void cache_key(const std::string& v, CacheKeyHasher& h) {
-    h.write(v.data(), v.size());
+    h.write_str(v);
+}
+
+inline void cache_key(const std::filesystem::path& v, CacheKeyHasher& h) {
+    h.write_str(v.generic_string());
+}
+
+inline void cache_key(const DisplaySafeUrl& v, CacheKeyHasher& h) {
+    h.write_str(v.as_str());
 }
 
 template <CacheKeyable T>
 inline void cache_key(const std::optional<T>& v, CacheKeyHasher& h) {
     if (v) {
-        cache_key(size_t(1), h);
+        h.write_usize(1);
         v->cache_key(h);
     } else {
-        cache_key(size_t(0), h);
+        h.write_usize(0);
     }
 }
 
 template <CacheKeyable T>
 inline void cache_key(const std::vector<T>& v, CacheKeyHasher& h) {
-    cache_key(v.size(), h);
+    h.write_usize(v.size());
     for (const auto& item : v) item.cache_key(h);
 }
 
 template <CacheKeyable T>
 inline void cache_key(const std::set<T>& v, CacheKeyHasher& h) {
-    cache_key(v.size(), h);
+    h.write_usize(v.size());
     for (const auto& item : v) item.cache_key(h);
 }
 
 template <CacheKeyable K, CacheKeyable V>
 inline void cache_key(const std::map<K, V>& v, CacheKeyHasher& h) {
-    cache_key(v.size(), h);
-    for (const auto& [k, val] : v) { k.cache_key(h); val.cache_key(h); }
+    h.write_usize(v.size());
+    for (const auto& [k, val] : v) {
+        k.cache_key(h);
+        val.cache_key(h);
+    }
 }
 
-// === Digest helpers ===
+/// Helper wrapper for cache_key-able primitives.
+template <typename T>
+struct CacheKeyValue {
+    T value;
+    void cache_key(CacheKeyHasher& h) const {
+        yv::cache_key::cache_key(value, h);
+    }
+};
 
-/// Compute a hex string hash from a CacheKeyable object (stable across platforms).
+// ── Digest helpers ────────────────────────────────────────────────────────
+
+/// Convert u64 to 16-char lowercase hex using little-endian byte order (matches uv-cache-key::to_hex).
+std::string u64_to_le_hex(uint64_t num);
+
+/// Compute 16-char lowercase hex digest using CacheKeyHasher (matches uv cache_digest).
 template <CacheKeyable T>
 std::string cache_digest(const T& hashable) {
     CacheKeyHasher h;
     hashable.cache_key(h);
-    uint64_t val = h.finish();
-    // to_le_bytes then hex encode
-    char buf[17];
-    snprintf(buf, sizeof(buf), "%016llx",
-             static_cast<unsigned long long>(val)); // little-endian encoding
-    return {buf};
+    return u64_to_le_hex(h.finish());
 }
 
-/// Compute a hex string hash from a std::hash-compatible object.
-inline std::string hash_digest(const auto& hashable) {
+/// Overload for strings (Rust-Hash-compatible str encoding).
+inline std::string cache_digest(std::string_view sv) {
     CacheKeyHasher h;
-    using std::hash;
-    size_t hv = hash<decltype(hashable)>{}(hashable);
+    h.write_str(sv);
+    return u64_to_le_hex(h.finish());
+}
+
+inline std::string cache_digest(const DisplaySafeUrl& url) {
+    return cache_digest(url.as_str());
+}
+
+/// Compute 16-char lowercase hex digest from std::hash-compatible object.
+template <typename T>
+std::string hash_digest(const T& hashable) {
+    CacheKeyHasher h;
+    std::size_t hv = std::hash<T>{}(hashable);
     h.write_usize(hv);
-    uint64_t val = h.finish();
-    char buf[17];
-    snprintf(buf, sizeof(buf), "%016llx", static_cast<unsigned long long>(val));
-    return {buf};
+    return u64_to_le_hex(h.finish());
 }
 
-/// Normalize a name for use in a cache entry (replace non-alphanumeric with dashes).
-inline std::optional<std::string> cache_name(std::string_view name, std::optional<size_t> max_len = std::nullopt) {
-    size_t limit = max_len.value_or(SIZE_MAX);
+/// Normalize a name for use in a cache entry (replace non-alphanumeric with dashes, lowercase).
+std::optional<std::string> cache_name(std::string_view name, std::optional<std::size_t> max_len = std::nullopt);
 
-    bool all_hex = true;
-    for (char c : name) {
-        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) { all_hex = false; break; }
-    }
-    if (all_hex) {
-        if (name.empty()) return std::nullopt;
-        return std::string(name.substr(0, std::min(limit, name.size())));
-    }
+// ── CanonicalUrl ──────────────────────────────────────────────────────────
 
-    std::string normalized;
-    normalized.reserve(std::min(name.size(), limit));
-    bool dash = false;
-    size_t i = 0;
-    for (char c : name) {
-        if (i >= limit) break; i++;
-        if ((c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) {
-            dash = false;
-            normalized.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
-        } else {
-            if (!dash) { normalized.push_back('-'); dash = true; }
-        }
-    }
-    while (!normalized.empty() && normalized.back() == '-') normalized.pop_back();
-    if (normalized.empty()) return std::nullopt;
-    return normalized;
-}
-
-// === CanonicalUrl ===
-// Normalizes URLs for stable internal comparison (strips credentials, .git suffixes, etc.)
-
+/// Wrapper around DisplaySafeUrl representing the canonical version of a URL.
 class CanonicalUrl {
 public:
     explicit CanonicalUrl(std::string url);
     explicit CanonicalUrl(std::string_view url);
+    explicit CanonicalUrl(DisplaySafeUrl url);
 
-    const std::string& str() const { return _url; }
+    /// Canonicalize URL, applying Git source rules when scheme starts with `git+`.
+    static CanonicalUrl from_url(DisplaySafeUrl url);
 
-    void cache_key(CacheKeyHasher& h) const { yv::cache_key::cache_key(std::string_view(_url), h); }
+    /// Apply Git source normalization even without `git+` prefix.
+    static CanonicalUrl for_git_source(DisplaySafeUrl url);
+
+    const std::string& str() const noexcept { return _url; }
+    const DisplaySafeUrl& url() const noexcept { return _safe_url_; }
+
+    void cache_key(CacheKeyHasher& h) const { yv::cache_key::cache_key(_url, h); }
 
     bool operator==(const CanonicalUrl& o) const { return _url == o._url; }
     bool operator!=(const CanonicalUrl& o) const { return _url != o._url; }
     bool operator<(const CanonicalUrl& o) const { return _url < o._url; }
 
 private:
+    static CanonicalUrl canonicalize(DisplaySafeUrl url, bool is_git);
+
+    DisplaySafeUrl _safe_url_;
     std::string _url;
 };
 
-// === RepositoryUrl ===
-// Strips commits/tags/fragments to identify the underlying repo.
+// ── GitUpstreamUrl (parity with uv-cache-key) ─────────────────────────────
+
+/// Canonical repository identity for a Git upstream URL independent of revision / query / fragment.
+class GitUpstreamUrl {
+public:
+    explicit GitUpstreamUrl(const DisplaySafeUrl& url);
+    static GitUpstreamUrl parse(std::string_view url);
+
+    const DisplaySafeUrl& as_url() const noexcept { return _url; }
+    const std::string& str() const noexcept { return _raw; }
+
+    /// Hash this upstream and the LFS setting for checkout cache separation.
+    std::string checkout_digest(bool lfs_enabled) const;
+
+    void cache_key(CacheKeyHasher& h) const { yv::cache_key::cache_key(_raw, h); }
+
+    bool operator==(const GitUpstreamUrl& o) const { return _raw == o._raw; }
+    bool operator!=(const GitUpstreamUrl& o) const { return _raw != o._raw; }
+    bool operator<(const GitUpstreamUrl& o) const { return _raw < o._raw; }
+
+private:
+    DisplaySafeUrl _url;
+    std::string _raw;
+};
+
+// ── RepositoryUrl (legacy compatibility) ──────────────────────────────────
 
 class RepositoryUrl {
 public:
     explicit RepositoryUrl(std::string url, std::optional<bool> lfs = std::nullopt);
 
-    const std::string& str() const { return _url; }
-    std::optional<bool> lfs() const { return _lfs; }
+    const std::string& str() const noexcept { return _url; }
+    std::optional<bool> lfs() const noexcept { return _lfs; }
     void with_lfs(std::optional<bool> lfs) { _lfs = lfs; }
 
     void cache_key(CacheKeyHasher& h) const {
-        yv::cache_key::cache_key(std::string_view(_url), h);
+        yv::cache_key::cache_key(_url, h);
         if (_lfs == true) cache_key(uint8_t(1), h);
     }
 
@@ -252,3 +360,17 @@ private:
 };
 
 } // namespace yv::cache_key
+
+template <>
+struct std::hash<yv::cache_key::CanonicalUrl> {
+    std::size_t operator()(const yv::cache_key::CanonicalUrl& u) const noexcept {
+        return std::hash<std::string_view>{}(u.str());
+    }
+};
+
+template <>
+struct std::hash<yv::cache_key::GitUpstreamUrl> {
+    std::size_t operator()(const yv::cache_key::GitUpstreamUrl& u) const noexcept {
+        return std::hash<std::string_view>{}(u.str());
+    }
+};

@@ -1,14 +1,26 @@
 #pragma once
+
+// yv-pypi-types: зонтичный заголовок порта uv-pypi-types 0.14.0
+// Пространство имён: yv::pypi
+
+#include "yv/pep440.hpp"
+#include "yv/pep508.hpp"
+#include "yv/pypi_types/hash.hpp"
+#include "yv/pypi_types/metadata.hpp"
+#include "yv/pypi_types/simple_json.hpp"
+#include "yv/pypi_types/direct_url.hpp"
+#include "yv/pypi_types/parsed_url.hpp"
+#include "yv/pypi_types/conflicts.hpp"
+
+#include <chrono>
+#include <cstdint>
 #include <string>
 #include <string_view>
 #include <vector>
-#include <optional>
-#include <chrono>
-#include "yv/pep440.hpp"
 
 namespace yv::pypi {
 
-/// Simple API response (PEP 503 simple index)
+/// Простая запись PEP 503 для обратной совместимости с существующими вызовами.
 struct SimpleIndexEntry {
     std::string package_name;
     std::string url;
@@ -18,7 +30,7 @@ struct SimpleIndexEntry {
     bool yanked{false};
 };
 
-/// JSON API response for a package version
+/// Метаданные версии пакета (совместимый DTO).
 struct PackageMetadata {
     std::string name;
     std::string version;
@@ -32,7 +44,7 @@ struct PackageMetadata {
     std::vector<std::string> project_urls;
 };
 
-/// File info from JSON API
+/// Информация о файле в JSON API (совместимый DTO).
 struct PyPIFile {
     std::string filename;
     std::string url;
@@ -45,12 +57,12 @@ struct PyPIFile {
     bool yanked{false};
 };
 
-/// Categorized files from a package version
+/// Сгруппированные файлы версии пакета (совместимый DTO).
 struct PackageFiles {
     std::vector<PyPIFile> wheels;
     std::vector<PyPIFile> sdists;
 
-    bool empty() const { return wheels.empty() && sdists.empty(); }
+    bool empty() const noexcept { return wheels.empty() && sdists.empty(); }
 };
 
 } // namespace yv::pypi

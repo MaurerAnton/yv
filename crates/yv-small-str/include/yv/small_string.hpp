@@ -1,33 +1,42 @@
 #pragma once
+#include <compare>
+#include <functional>
 #include <string>
 #include <string_view>
-#include <functional>
-#include <compare>
+#include <utility>
 
 namespace yv {
 
-/// An optimized immutable identifier string.
-/// Wraps a std::string with small-string optimization (SSO) from the standard library.
+/// Оптимизированный неизменяемый идентификатор (аналог uv-small-str SmallString).
 class SmallString {
 public:
     SmallString() = default;
     SmallString(std::string s) : data_(std::move(s)) {}
     SmallString(std::string_view s) : data_(s) {}
-    SmallString(const char* s) : data_(s) {}
+    SmallString(const char* s) : data_(s ? s : "") {}
 
-    // Accessors
+    /// Создать строку длины `length` с инициализацией через колбэк (аналог SmallString::init_with).
+    template <typename Fn>
+    static SmallString init_with(std::size_t length, Fn&& initializer) {
+        std::string buf(length, '\0');
+        initializer(static_cast<void*>(buf.data()), length);
+        return SmallString(std::move(buf));
+    }
+
+    // Доступ
     const std::string& str() const { return data_; }
     const char* c_str() const { return data_.c_str(); }
-    size_t size() const { return data_.size(); }
+    std::size_t size() const { return data_.size(); }
+    std::size_t length() const { return data_.size(); }
     bool empty() const { return data_.empty(); }
 
     operator std::string_view() const { return data_; }
+    std::string_view as_str() const { return data_; }
 
-    // Comparison
+    // Сравнение
     auto operator<=>(const SmallString& other) const = default;
     bool operator==(const SmallString& other) const = default;
 
-    // Hash
     friend struct std::hash<SmallString>;
 
 private:

@@ -1,10 +1,6 @@
 #pragma once
-#include <string>
-#include <vector>
-#include <filesystem>
-namespace yv::bin_install {
-bool install_bin(const std::string& package, const std::string& venv_path);
-bool uninstall_bin(const std::string& package, const std::string& venv_path);
-std::vector<std::string> list_bins(const std::string& venv_path);
-std::filesystem::path bin_dir(const std::string& venv_path);
-}
+
+// Совместимость по именованию заголовка (см. ARCHITECTURE_CONTRACTS.md):
+// заголовок yv/bin-install.hpp перенаправляет на канонический yv/bin_install.hpp.
+
+#include "yv/bin_install.hpp"

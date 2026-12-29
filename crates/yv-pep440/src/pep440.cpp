@@ -1,34 +1,161 @@
 #include "yv/pep440.hpp"
+
 #include <algorithm>
 #include <cctype>
-#include <deque>
+#include <limits>
 #include <sstream>
 
 namespace yv {
+
+namespace {
+
+/// Проверка равенства строк без учёта регистра ASCII.
+bool iequals_ascii(std::string_view a, std::string_view b) {
+    if (a.size() != b.size()) return false;
+    for (size_t i = 0; i < a.size(); ++i) {
+        auto ca = static_cast<unsigned char>(std::tolower(static_cast<unsigned char>(a[i])));
+        auto cb = static_cast<unsigned char>(std::tolower(static_cast<unsigned char>(b[i])));
+        if (ca != cb) return false;
+    }
+    return true;
+}
+
+/// Убирает пробельные символы ASCII по краям.
+std::string_view trim_ascii(std::string_view sv) {
+    while (!sv.empty() && std::isspace(static_cast<unsigned char>(sv.front())))
+        sv.remove_prefix(1);
+    while (!sv.empty() && std::isspace(static_cast<unsigned char>(sv.back())))
+        sv.remove_suffix(1);
+    return sv;
+}
+
+/// Смешивание 64-битного хэша (FNV-1a / splitmix64) для стабильного хэширования версий.
+inline void hash_mix(uint64_t& h, uint64_t x) noexcept {
+    x += 0x9e3779b97f4a7c15ULL;
+    x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9ULL;
+    x = (x ^ (x >> 27)) * 0x94d049bb133111ebULL;
+    x ^= (x >> 31);
+    h ^= x + 0x9e3779b97f4a7c15ULL + (h << 6) + (h >> 2);
+}
+
+/// Возвращает стадию PEP 440 внутри одного сегмента (epoch, release):
+/// -1 = min_sentinel, 0 = pure dev, 1 = pre, 2 = final, 3 = post, 4 = max_sentinel.
+int version_stage(bool is_min, bool is_max,
+                  const std::optional<Prerelease>& pre,
+                  const std::optional<uint64_t>& post,
+                  const std::optional<uint64_t>& dev) noexcept {
+    if (is_min) return -1;
+    if (is_max) return 4;
+    if (!pre.has_value() && !post.has_value() && dev.has_value()) return 0;
+    if (pre.has_value()) return 1;
+    if (!post.has_value()) return 2;
+    return 3;
+}
+
+/// Сравнение опционального dev-номера по PEP 440: наличие dev меньше отсутствия dev.
+std::strong_ordering compare_dev(const std::optional<uint64_t>& a,
+                                 const std::optional<uint64_t>& b) noexcept {
+    if (a.has_value() != b.has_value()) {
+        return a.has_value() ? std::strong_ordering::less : std::strong_ordering::greater;
+    }
+    if (a.has_value()) return *a <=> *b;
+    return std::strong_ordering::equal;
+}
+
+/// Сравнение опционального post-номера по PEP 440: отсутствие post меньше наличия post.
+std::strong_ordering compare_post(const std::optional<uint64_t>& a,
+                                  const std::optional<uint64_t>& b) noexcept {
+    if (a.has_value() != b.has_value()) {
+        return a.has_value() ? std::strong_ordering::greater : std::strong_ordering::less;
+    }
+    if (a.has_value()) return *a <=> *b;
+    return std::strong_ordering::equal;
+}
+
+} // namespace
 
 // ============================================================
 // Version
 // ============================================================
 
-Version::Version() = default;
+Version::Version() : release_{0} {}
 
-Version::Version(std::vector<uint64_t> release) : release_(std::move(release)) {}
+Version::Version(std::vector<uint64_t> release)
+    : release_(release.empty() ? std::vector<uint64_t>{0} : std::move(release)) {}
 
 Version Version::parse(std::string_view s) {
     detail::VersionParser parser(s);
-    return parser.parse();
+    Version v = parser.parse();
+    v.raw_string_ = std::string(trim_ascii(s));
+    return v;
 }
 
-Version& Version::with_epoch(uint64_t e) { epoch_ = e; return *this; }
-Version& Version::with_pre(std::optional<Prerelease> p) { pre_ = p; return *this; }
-Version& Version::with_post(std::optional<uint64_t> p) { post_ = p; return *this; }
-Version& Version::with_dev(std::optional<uint64_t> d) { dev_ = d; return *this; }
-Version& Version::with_local(LocalVersion lv) { local_ = std::move(lv); return *this; }
-Version& Version::without_local() { local_ = LocalVersion::empty(); return *this; }
+std::optional<Version> Version::try_parse(std::string_view s) {
+    try {
+        return parse(s);
+    } catch (const VersionParseError&) {
+        return std::nullopt;
+    }
+}
+
+Version Version::from_str_with_lenient(std::string_view s) {
+    auto trimmed = trim_ascii(s);
+    if (auto exact = try_parse(trimmed)) return *exact;
+    // Мягкий разбор устаревших строк: заменяем подчёркивания/дефисы, пробуем выделить числовую основу
+    std::string cleaned;
+    cleaned.reserve(trimmed.size());
+    for (char c : trimmed) {
+        if (c == '_') cleaned.push_back('.');
+        else cleaned.push_back(c);
+    }
+    if (auto v = try_parse(cleaned)) return *v;
+    throw VersionParseError("Invalid PEP 440 version: " + std::string(s));
+}
+
+Version Version::min_version() {
+    Version v({0});
+    v.dev_ = 0;
+    return v;
+}
+
+Version Version::max_version() {
+    return max_sentinel(std::numeric_limits<uint64_t>::max(),
+                        {std::numeric_limits<uint64_t>::max()});
+}
+
+Version Version::min_sentinel(uint64_t epoch, std::vector<uint64_t> release) {
+    Version v(std::move(release));
+    v.epoch_ = epoch;
+    v.is_min_sentinel_ = true;
+    return v;
+}
+
+Version Version::max_sentinel(uint64_t epoch, std::vector<uint64_t> release) {
+    Version v(std::move(release));
+    v.epoch_ = epoch;
+    v.is_max_sentinel_ = true;
+    v.local_ = LocalVersion::max_version();
+    return v;
+}
+
+Version& Version::with_epoch(uint64_t e) { epoch_ = e; raw_string_.clear(); return *this; }
+Version& Version::with_pre(std::optional<Prerelease> p) { pre_ = p; raw_string_.clear(); return *this; }
+Version& Version::with_post(std::optional<uint64_t> p) { post_ = p; raw_string_.clear(); return *this; }
+Version& Version::with_dev(std::optional<uint64_t> d) { dev_ = d; raw_string_.clear(); return *this; }
+Version& Version::with_local(LocalVersion lv) { local_ = std::move(lv); raw_string_.clear(); return *this; }
+Version& Version::without_local() { local_ = LocalVersion::empty(); raw_string_.clear(); return *this; }
 
 Version Version::with_release(std::vector<uint64_t> release) const {
     Version v = *this;
-    v.release_ = std::move(release);
+    v.release_ = release.empty() ? std::vector<uint64_t>{0} : std::move(release);
+    v.raw_string_.clear();
+    return v;
+}
+
+Version Version::without_local_copy() const {
+    Version v = *this;
+    v.local_ = LocalVersion::empty();
+    v.raw_string_.clear();
     return v;
 }
 
@@ -49,7 +176,7 @@ Version Version::only_release() const {
 
 Version Version::only_release_trimmed() const {
     auto r = release_;
-    while (!r.empty() && r.back() == 0) r.pop_back();
+    while (r.size() > 1 && r.back() == 0) r.pop_back();
     if (r.empty()) r.push_back(0);
     Version v;
     v.epoch_ = epoch_;
@@ -59,47 +186,85 @@ Version Version::only_release_trimmed() const {
 
 Version Version::without_trailing_zeros() const {
     auto r = release_;
-    while (!r.empty() && r.back() == 0) r.pop_back();
+    while (r.size() > 1 && r.back() == 0) r.pop_back();
     if (r.empty()) r.push_back(0);
     Version v = *this;
     v.release_ = std::move(r);
+    v.raw_string_.clear();
     return v;
 }
 
 std::strong_ordering Version::operator<=>(const Version& other) const {
-    // Epoch comparison
+    // 1. Эпоха
     if (auto cmp = epoch_ <=> other.epoch_; cmp != std::strong_ordering::equal) return cmp;
 
-    // Release segment comparison (numeric)
+    // 2. Сегменты релиза с дополнением нулями (1.0 == 1.0.0)
     if (auto cmp = compare_release(release_, other.release_); cmp != std::strong_ordering::equal) return cmp;
 
-    // Pre-release: absence > presence
-    if (pre_.has_value() != other.pre_.has_value()) {
-        return pre_.has_value() ? std::strong_ordering::less : std::strong_ordering::greater;
-    }
-    if (pre_.has_value() && other.pre_.has_value()) {
-        if (auto cmp = pre_->kind <=> other.pre_->kind; cmp != std::strong_ordering::equal) return cmp;
-        if (auto cmp = pre_->number <=> other.pre_->number; cmp != std::strong_ordering::equal) return cmp;
+    // 3. Стадия внутри релиза по PEP 440:
+    // min_sentinel < pure dev < pre < final < post < max_sentinel
+    const int s1 = version_stage(is_min_sentinel_, is_max_sentinel_, pre_, post_, dev_);
+    const int s2 = version_stage(other.is_min_sentinel_, other.is_max_sentinel_,
+                                 other.pre_, other.post_, other.dev_);
+    if (auto cmp = s1 <=> s2; cmp != std::strong_ordering::equal) return cmp;
+
+    switch (s1) {
+        case -1:
+        case 4:
+            return std::strong_ordering::equal;
+        case 0: // Чистый dev-релиз: 1.0.dev0 < 1.0.dev1
+            if (auto cmp = *dev_ <=> *other.dev_; cmp != std::strong_ordering::equal) return cmp;
+            break;
+        case 1: // Pre-релиз: a < b < rc, затем post (none < some), затем dev (some < none)
+            if (auto cmp = pre_->kind <=> other.pre_->kind; cmp != std::strong_ordering::equal) return cmp;
+            if (auto cmp = pre_->number <=> other.pre_->number; cmp != std::strong_ordering::equal) return cmp;
+            if (auto cmp = compare_post(post_, other.post_); cmp != std::strong_ordering::equal) return cmp;
+            if (auto cmp = compare_dev(dev_, other.dev_); cmp != std::strong_ordering::equal) return cmp;
+            break;
+        case 2: // Финальный релиз
+            break;
+        case 3: // Post-релиз: post0 < post1, затем dev (some < none)
+            if (auto cmp = *post_ <=> *other.post_; cmp != std::strong_ordering::equal) return cmp;
+            if (auto cmp = compare_dev(dev_, other.dev_); cmp != std::strong_ordering::equal) return cmp;
+            break;
     }
 
-    // Post-release: absence > presence
-    if (post_.has_value() != other.post_.has_value()) {
-        return post_.has_value() ? std::strong_ordering::less : std::strong_ordering::greater;
-    }
-    if (post_.has_value() && other.post_.has_value()) {
-        if (auto cmp = *post_ <=> *other.post_; cmp != std::strong_ordering::equal) return cmp;
-    }
-
-    // Dev-release: absence > presence
-    if (dev_.has_value() != other.dev_.has_value()) {
-        return dev_.has_value() ? std::strong_ordering::less : std::strong_ordering::greater;
-    }
-    if (dev_.has_value() && other.dev_.has_value()) {
-        if (auto cmp = *dev_ <=> *other.dev_; cmp != std::strong_ordering::equal) return cmp;
-    }
-
-    // Local version comparison
+    // 4. Локальная часть версии
     return local_ <=> other.local_;
+}
+
+bool Version::operator==(const Version& other) const {
+    return (*this <=> other) == std::strong_ordering::equal;
+}
+
+uint64_t Version::cache_key_hash() const {
+    uint64_t h = 0xcbf29ce484222325ULL;
+    hash_mix(h, epoch_);
+    // Обрезаем хвостовые нули, чтобы равные версии (1.0 и 1.0.0) имели одинаковый хэш
+    size_t len = release_.size();
+    while (len > 1 && release_[len - 1] == 0) --len;
+    hash_mix(h, static_cast<uint64_t>(len));
+    for (size_t i = 0; i < len; ++i) hash_mix(h, release_[i]);
+    hash_mix(h, static_cast<uint64_t>(is_min_sentinel_ ? 1 : (is_max_sentinel_ ? 2 : 0)));
+    if (pre_) {
+        hash_mix(h, static_cast<uint64_t>(pre_->kind) + 1);
+        hash_mix(h, pre_->number);
+    } else {
+        hash_mix(h, 0);
+    }
+    hash_mix(h, post_.has_value() ? (*post_ + 1) : 0);
+    hash_mix(h, dev_.has_value() ? (*dev_ + 1) : 0);
+    hash_mix(h, static_cast<uint64_t>(local_.kind));
+    for (const auto& seg : local_.segments) {
+        if (seg.is_number()) {
+            hash_mix(h, 1);
+            hash_mix(h, seg.as_number());
+        } else {
+            hash_mix(h, 2);
+            hash_mix(h, std::hash<std::string>{}(seg.as_string()));
+        }
+    }
+    return h;
 }
 
 std::string Version::to_string() const {
@@ -114,12 +279,11 @@ std::string Version::to_pep440_string() const {
         oss << release_[i];
     }
     if (pre_) {
-        oss << prerelease_kind_str(pre_->kind);
-        if (pre_->number > 0) oss << pre_->number;
+        oss << prerelease_kind_str(pre_->kind) << pre_->number;
     }
     if (post_) oss << ".post" << *post_;
     if (dev_) oss << ".dev" << *dev_;
-    if (!local_.is_empty()) {
+    if (!local_.is_empty() && !local_.is_max()) {
         oss << '+';
         for (size_t i = 0; i < local_.segments.size(); ++i) {
             if (i > 0) oss << '.';
@@ -134,10 +298,6 @@ std::string Version::to_pep440_string() const {
 std::string Version::to_short_string() const {
     return to_pep440_string();
 }
-
-// ============================================================
-// local_version_to_string
-// ============================================================
 
 std::string local_version_to_string(const LocalVersion& lv) {
     std::ostringstream oss;
@@ -158,62 +318,77 @@ VersionSpecifier::VersionSpecifier(Operator op, Version ver)
     : operator_(op), version_(std::move(ver)) {}
 
 VersionSpecifier VersionSpecifier::parse(std::string_view s) {
-    // Strip whitespace
-    auto trimmed = s;
-    while (!trimmed.empty() && std::isspace(static_cast<unsigned char>(trimmed.front())))
-        trimmed.remove_prefix(1);
-    while (!trimmed.empty() && std::isspace(static_cast<unsigned char>(trimmed.back())))
-        trimmed.remove_suffix(1);
+    auto trimmed = trim_ascii(s);
+    if (trimmed.empty()) throw VersionSpecifierParseError("Empty version specifier");
 
-    // Find the operator
     std::string_view op_str;
     std::string_view ver_str;
-    Operator op;
 
-    // Try 3-char operator first (===)
     if (trimmed.size() >= 3 && trimmed.substr(0, 3) == "===") {
         op_str = "===";
         ver_str = trimmed.substr(3);
-    }
-    // Try 2-char operators
-    if (op_str.empty() && trimmed.size() >= 2) {
+    } else if (trimmed.size() >= 2) {
         auto two = trimmed.substr(0, 2);
         if (two == "==" || two == "!=" || two == "<=" || two == ">=" || two == "~=") {
             op_str = two;
             ver_str = trimmed.substr(2);
         }
     }
-    if (op_str.empty() && !trimmed.empty()) {
+    if (op_str.empty()) {
         auto one = trimmed.substr(0, 1);
         if (one == "<" || one == ">") {
             op_str = one;
             ver_str = trimmed.substr(1);
+        } else {
+            op_str = "==";
+            ver_str = trimmed;
         }
-    }
-
-    // Default to == if no operator found
-    if (op_str.empty()) {
-        op_str = "==";
-        ver_str = trimmed;
     }
 
     auto parsed_op = parse_operator(op_str);
     if (!parsed_op) throw VersionSpecifierParseError("Unknown operator: " + std::string(op_str));
-    op = *parsed_op;
+    Operator op = *parsed_op;
 
-    // Strip whitespace from version string
-    while (!ver_str.empty() && std::isspace(static_cast<unsigned char>(ver_str.front())))
-        ver_str.remove_prefix(1);
+    ver_str = trim_ascii(ver_str);
+    if (ver_str.empty()) throw VersionSpecifierParseError("Empty version in specifier");
 
-    // Check for wildcard
-    if (!ver_str.empty() && ver_str.back() == '*') {
+    if (op == Operator::ExactEqual) {
+        // Для === сохраняем точную исходную строку, но также пытаемся распарсить Version
+        VersionSpecifier spec;
+        spec.operator_ = op;
+        spec.raw_arbitrary_ = std::string(ver_str);
+        if (auto parsed = Version::try_parse(ver_str)) {
+            spec.version_ = *parsed;
+        }
+        return spec;
+    }
+
+    bool wildcard = false;
+    if (ver_str.ends_with(".*")) {
+        wildcard = true;
+        ver_str.remove_suffix(2);
+    } else if (ver_str.back() == '*') {
+        wildcard = true;
         ver_str.remove_suffix(1);
-        op = operator_to_star(op).value_or(op);
+        if (!ver_str.empty() && ver_str.back() == '.') ver_str.remove_suffix(1);
+    }
+
+    if (wildcard) {
+        auto star_op = operator_to_star(op);
+        if (!star_op) {
+            throw VersionSpecifierBuildError("Wildcard is only allowed with == and !=");
+        }
+        op = *star_op;
     }
 
     if (ver_str.empty()) throw VersionSpecifierParseError("Empty version in specifier");
-
     Version ver = Version::parse(ver_str);
+    if (op == Operator::TildeEqual && ver.release_len() < 2) {
+        throw VersionSpecifierBuildError("Compatible release (~=) requires at least two release segments");
+    }
+    if (!operator_is_local_compatible(op) && ver.is_local()) {
+        throw VersionSpecifierBuildError("Local version is not allowed with operator " + std::string(operator_str(op)));
+    }
     return VersionSpecifier{op, std::move(ver)};
 }
 
@@ -235,55 +410,80 @@ VersionSpecifier VersionSpecifier::greater_than_equal_version(Version v) { retur
 VersionSpecifier VersionSpecifier::less_than_version(Version v) { return {Operator::LessThan, std::move(v)}; }
 VersionSpecifier VersionSpecifier::less_than_equal_version(Version v) { return {Operator::LessThanEqual, std::move(v)}; }
 
+namespace {
+
+bool matches_prefix(const Version& candidate, const Version& prefix_ver, size_t prefix_len) {
+    if (candidate.epoch() != prefix_ver.epoch()) return false;
+    const auto& crel = candidate.release();
+    const auto& prel = prefix_ver.release();
+    for (size_t i = 0; i < prefix_len; ++i) {
+        uint64_t cv = (i < crel.size()) ? crel[i] : 0;
+        uint64_t pv = (i < prel.size()) ? prel[i] : 0;
+        if (cv != pv) return false;
+    }
+    return true;
+}
+
+} // namespace
+
 bool VersionSpecifier::contains(const Version& version) const {
     using enum Operator;
-    auto cmp = version <=> version_;
     switch (operator_) {
         case Equal:
-            return cmp == std::strong_ordering::equal;
-        case EqualStar: {
-            // Star match: check that release prefix matches
-            auto rel = version_.release_numbers();
-            auto vrel = version.release_numbers();
-            if (vrel.size() < rel.size()) return false;
-            for (size_t i = 0; i < rel.size(); ++i) {
-                if (vrel[i] != rel[i]) return false;
-            }
-            return true;
-        }
-        case ExactEqual:
-            return cmp == std::strong_ordering::equal;
+            if (version_.is_local()) return version == version_;
+            return version.without_local_copy() == version_;
         case NotEqual:
-            return cmp != std::strong_ordering::equal;
-        case NotEqualStar: {
-            auto rel = version_.release_numbers();
-            auto vrel = version.release_numbers();
-            if (vrel.size() < rel.size()) return true;
-            for (size_t i = 0; i < rel.size(); ++i) {
-                if (vrel[i] != rel[i]) return true;
-            }
-            return false;
+            if (version_.is_local()) return version != version_;
+            return version.without_local_copy() != version_;
+        case ExactEqual: {
+            const std::string& rhs = !raw_arbitrary_.empty() ? raw_arbitrary_ : version_.to_string();
+            const std::string lhs = !version.raw_string_.empty() ? version.raw_string_ : version.to_string();
+            return iequals_ascii(lhs, rhs);
         }
+        case EqualStar:
+            return matches_prefix(version, version_, version_.release_len());
+        case NotEqualStar:
+            return !matches_prefix(version, version_, version_.release_len());
         case TildeEqual: {
-            // ~= X.Y: >= X.Y, == X.*
-            if (cmp == std::strong_ordering::less) return false;
-            auto rel = version_.release_numbers();
-            // Last specified component must match
-            size_t len = rel.size() >= 2 ? rel.size() - 1 : rel.size();
-            auto vrel = version.release_numbers();
-            for (size_t i = 0; i < len && i < vrel.size(); ++i) {
-                if (i < rel.size() && vrel[i] != rel[i]) return false;
+            if (version.without_local_copy() < version_) return false;
+            size_t prefix_len = version_.release_len() >= 2 ? version_.release_len() - 1 : version_.release_len();
+            return matches_prefix(version, version_, prefix_len);
+        }
+        case LessThan: {
+            auto v_nolocal = version.without_local_copy();
+            if (v_nolocal >= version_) return false;
+            // PEP 440: <1.0 исключает пререлизы и dev-релизы 1.0 (например, 1.0a1, 1.0.dev0)
+            if (!version_.any_prerelease() && !version_.is_post()) {
+                if (version.epoch() == version_.epoch() &&
+                    compare_release(version.release(), version_.release()) == std::strong_ordering::equal) {
+                    return false;
+                }
+            } else if (version_.is_pre() && !version_.is_dev() && !version_.is_post()) {
+                if (version.epoch() == version_.epoch() &&
+                    compare_release(version.release(), version_.release()) == std::strong_ordering::equal &&
+                    version.pre() == version_.pre() && !version.is_post() && version.is_dev()) {
+                    return false;
+                }
             }
             return true;
         }
-        case LessThan:
-            return cmp == std::strong_ordering::less;
         case LessThanEqual:
-            return cmp == std::strong_ordering::less || cmp == std::strong_ordering::equal;
-        case GreaterThan:
-            return cmp == std::strong_ordering::greater;
+            return version.without_local_copy() <= version_;
+        case GreaterThan: {
+            auto v_nolocal = version.without_local_copy();
+            if (v_nolocal <= version_) return false;
+            // PEP 440: >1.0 исключает post-релизы 1.0 (например, 1.0.post1)
+            if (!version_.is_post() && !version_.is_dev()) {
+                if (version.epoch() == version_.epoch() &&
+                    compare_release(version.release(), version_.release()) == std::strong_ordering::equal &&
+                    version.pre() == version_.pre() && version.is_post()) {
+                    return false;
+                }
+            }
+            return true;
+        }
         case GreaterThanEqual:
-            return cmp == std::strong_ordering::greater || cmp == std::strong_ordering::equal;
+            return version.without_local_copy() >= version_;
     }
     return false;
 }
@@ -300,34 +500,30 @@ bool VersionSpecifier::has_lower_bound() const {
 }
 
 std::string VersionSpecifier::to_string() const {
-    return std::string(operator_str(operator_)) + version_.to_string();
+    if (operator_ == Operator::ExactEqual && !raw_arbitrary_.empty()) {
+        return "===" + raw_arbitrary_;
+    }
+    std::string out = std::string(operator_str(operator_)) + version_.to_string();
+    if (operator_is_star(operator_)) out += ".*";
+    return out;
 }
 
 bool VersionSpecifier::operator==(const VersionSpecifier& other) const {
-    return operator_ == other.operator_ && version_ == other.version_;
+    if (operator_ != other.operator_) return false;
+    if (operator_ == Operator::ExactEqual) return raw_arbitrary_ == other.raw_arbitrary_;
+    return version_ == other.version_;
 }
 
-auto VersionSpecifier::operator<=>(const VersionSpecifier& other) const {
-    if (auto cmp = operator_ <=> other.operator_; cmp != 0) return cmp;
+std::strong_ordering VersionSpecifier::operator<=>(const VersionSpecifier& other) const {
+    if (auto cmp = operator_ <=> other.operator_; cmp != std::strong_ordering::equal) return cmp;
+    if (operator_ == Operator::ExactEqual) return raw_arbitrary_ <=> other.raw_arbitrary_;
     return version_ <=> other.version_;
 }
 
-// Extended query methods
-bool VersionSpecifier::is_simple() const {
-    return operator_ == Operator::Equal;
-}
-
-bool VersionSpecifier::is_strict() const {
-    return operator_ == Operator::ExactEqual;
-}
-
-bool VersionSpecifier::is_compatible() const {
-    return operator_ == Operator::TildeEqual;
-}
-
-std::string VersionSpecifier::operator_string() const {
-    return std::string(operator_str(operator_));
-}
+bool VersionSpecifier::is_simple() const { return operator_ == Operator::Equal; }
+bool VersionSpecifier::is_strict() const { return operator_ == Operator::ExactEqual; }
+bool VersionSpecifier::is_compatible() const { return operator_ == Operator::TildeEqual; }
+std::string VersionSpecifier::operator_string() const { return std::string(operator_str(operator_)); }
 
 // ============================================================
 // VersionSpecifiers
@@ -338,34 +534,19 @@ VersionSpecifiers::VersionSpecifiers(std::vector<VersionSpecifier> specs)
 
 VersionSpecifiers VersionSpecifiers::parse(std::string_view s) {
     std::vector<VersionSpecifier> specs;
-    if (s.empty()) return VersionSpecifiers(specs);
+    if (trim_ascii(s).empty()) return VersionSpecifiers(specs);
 
-    // Split by comma
     std::string_view remaining = s;
     while (!remaining.empty()) {
-        // Find next comma
         auto pos = remaining.find(',');
-        std::string_view part;
-        if (pos != std::string_view::npos) {
-            part = remaining.substr(0, pos);
-            remaining = remaining.substr(pos + 1);
-        } else {
-            part = remaining;
-            remaining = {};
-        }
-
-        // Trim
-        while (!part.empty() && std::isspace(static_cast<unsigned char>(part.front())))
-            part.remove_prefix(1);
-        while (!part.empty() && std::isspace(static_cast<unsigned char>(part.back())))
-            part.remove_suffix(1);
-
+        std::string_view part = (pos != std::string_view::npos) ? remaining.substr(0, pos) : remaining;
+        remaining = (pos != std::string_view::npos) ? remaining.substr(pos + 1) : std::string_view{};
+        part = trim_ascii(part);
         if (!part.empty()) {
             specs.push_back(VersionSpecifier::parse(part));
         }
     }
-
-    return VersionSpecifiers(specs);
+    return VersionSpecifiers(std::move(specs));
 }
 
 bool VersionSpecifiers::contains(const Version& version) const {
@@ -384,7 +565,6 @@ std::string VersionSpecifiers::to_string() const {
     return oss.str();
 }
 
-// Extended operations
 std::vector<Version> VersionSpecifiers::filter(const std::vector<Version>& versions) const {
     std::vector<Version> result;
     for (const auto& v : versions) {
@@ -404,85 +584,135 @@ std::optional<Version> VersionSpecifiers::select_best(const std::vector<Version>
 }
 
 bool VersionSpecifiers::is_compatible_with(const VersionSpecifiers& other) const {
-    // Check if there exists a version satisfying both
-    // Conservative: if bounds overlap, they might be compatible
-    if (is_empty() || other.is_empty()) return true;
-    return true; // Conservative: assume compatible unless proven otherwise
+    auto r1 = VersionRanges::from_specifiers(*this);
+    auto r2 = VersionRanges::from_specifiers(other);
+    return !r1.is_disjoint(r2);
 }
 
 VersionSpecifiers VersionSpecifiers::simplify() const {
-    // Remove redundant specifiers (e.g., >=1.0 and >0.9 -> just >=1.0)
-    // For now, return copy
-    return *this;
+    return VersionRanges::from_specifiers(*this).to_specifiers();
 }
-
-// ============================================================
-// VersionBounds
-// ============================================================
 
 VersionBounds VersionSpecifiers::to_bounds() const {
-    // Not implemented yet - return empty bounds
-    (void)this;
-    return VersionBounds{};
+    VersionBounds bounds;
+    auto ranges = VersionRanges::from_specifiers(*this);
+    auto br = ranges.bounding_range();
+    if (!br) return bounds;
+    if (!br->lower.is_unbounded() && br->lower.version) {
+        bounds.lower = *br->lower.version;
+        bounds.lower_inclusive = br->lower.is_included();
+    }
+    if (!br->upper.is_unbounded() && br->upper.version) {
+        bounds.upper = *br->upper.version;
+        bounds.upper_inclusive = br->upper.is_included();
+    }
+    return bounds;
 }
 
 // ============================================================
-// VersionParser
+// VersionParser (строгий разбор PEP 440)
 // ============================================================
 
 namespace detail {
 
-VersionParser::VersionParser(std::string_view input) : input_(input) {}
+VersionParser::VersionParser(std::string_view input) : input_(trim_ascii(input)) {}
 
 Version VersionParser::parse() {
+    // Пропуск необязательного префикса 'v' / 'V' (PEP 440)
+    if (!is_done() && (byte() == 'v' || byte() == 'V')) {
+        ++pos_;
+    }
+
     parse_epoch_and_initial_release();
-    if (is_done()) return into_pattern().version;
 
-    // Check for wildcard
-    if (!is_done() && byte() == '*') {
-        return into_pattern().version; // wildcard not allowed in plain parse
+    // Пропуск опционального разделителя [-_.] перед pre/post/dev
+    auto skip_sep = [&]() -> bool {
+        if (!is_done() && (byte() == '.' || byte() == '-' || byte() == '_')) {
+            ++pos_;
+            return true;
+        }
+        return false;
+    };
+
+    if (!is_done()) {
+        size_t saved = pos_;
+        skip_sep();
+        if (peek_ignore_ascii_case("alpha") || peek_ignore_ascii_case("beta") ||
+            peek_ignore_ascii_case("preview") || peek_ignore_ascii_case("pre") ||
+            peek_ignore_ascii_case("rc") || peek_char_ignore_case('a') ||
+            peek_char_ignore_case('b') || peek_char_ignore_case('c')) {
+            // Убедимся, что 'a'/'b'/'c' не является началом post/dev
+            if (!peek_ignore_ascii_case("post") && !peek_ignore_ascii_case("dev")) {
+                parse_pre();
+            } else {
+                pos_ = saved;
+            }
+        } else {
+            pos_ = saved;
+        }
     }
 
-    // pre-release
-    if (peek_ignore_ascii_case("a") || peek_ignore_ascii_case("alpha") ||
-        peek_ignore_ascii_case("b") || peek_ignore_ascii_case("beta") ||
-        peek_ignore_ascii_case("rc") || peek_ignore_ascii_case("c") ||
-        peek_ignore_ascii_case("pre") || peek_ignore_ascii_case("preview")) {
-        parse_pre();
+    if (!is_done()) {
+        size_t saved = pos_;
+        bool had_dash = (!is_done() && byte() == '-');
+        if (had_dash) {
+            ++pos_;
+            if (!is_done() && std::isdigit(static_cast<unsigned char>(byte()))) {
+                // Неявный post-релиз вида 1.0-1 -> 1.0.post1
+                auto num = parse_number();
+                post_ = num.value_or(0);
+            } else {
+                pos_ = saved;
+            }
+        }
+        if (!post_.has_value() && !is_done()) {
+            saved = pos_;
+            skip_sep();
+            if (peek_ignore_ascii_case("post") || peek_ignore_ascii_case("rev") ||
+                peek_char_ignore_case('r')) {
+                parse_post();
+            } else {
+                pos_ = saved;
+            }
+        }
     }
 
-    if (is_done()) return into_pattern().version;
-
-    // post-release
-    if (peek_ignore_ascii_case("post") || peek_ignore_ascii_case("rev") ||
-        peek_ignore_ascii_case("r") || (byte() == '-')) {
-        parse_post();
+    if (!is_done()) {
+        size_t saved = pos_;
+        skip_sep();
+        if (peek_ignore_ascii_case("dev")) {
+            parse_dev();
+        } else {
+            pos_ = saved;
+        }
     }
 
-    if (is_done()) return into_pattern().version;
-
-    // dev-release
-    if (peek_ignore_ascii_case("dev")) {
-        parse_dev();
-    }
-
-    if (is_done()) return into_pattern().version;
-
-    // local version
-    if (byte() == '+') {
+    if (!is_done() && byte() == '+') {
         parse_local();
+    }
+
+    if (!is_done()) {
+        throw VersionParseError("Unexpected trailing characters in version: " + std::string(input_));
     }
 
     return into_pattern().version;
 }
 
 VersionPattern VersionParser::parse_pattern() {
-    parse();
-    if (!is_done() && byte() == '*') {
-        wildcard_ = true;
-        bump_if_char('*');
+    auto saved_input = input_;
+    bool has_star = false;
+    if (input_.ends_with(".*")) {
+        has_star = true;
+        input_.remove_suffix(2);
+    } else if (!input_.empty() && input_.back() == '*') {
+        has_star = true;
+        input_.remove_suffix(1);
+        if (!input_.empty() && input_.back() == '.') input_.remove_suffix(1);
     }
-    return into_pattern();
+    Version v = parse();
+    input_ = saved_input;
+    return has_star ? VersionPattern::wildcard_pattern(std::move(v))
+                    : VersionPattern::verbatim(std::move(v));
 }
 
 VersionPattern VersionParser::into_pattern() {
@@ -492,11 +722,11 @@ VersionPattern VersionParser::into_pattern() {
     v.post_ = post_;
     v.dev_ = dev_;
     v.local_ = LocalVersion{std::move(local_), LocalVersionKind::Segments};
-    return wildcard_ ? VersionPattern::wildcard_pattern(std::move(v)) : VersionPattern::verbatim(std::move(v));
+    return wildcard_ ? VersionPattern::wildcard_pattern(std::move(v))
+                     : VersionPattern::verbatim(std::move(v));
 }
 
 std::optional<VersionPattern> VersionParser::parse_fast() {
-    // Fast path for simple versions like "1.2.3"
     size_t saved_pos = pos_;
     release_.clear();
     epoch_ = 0;
@@ -504,56 +734,52 @@ std::optional<VersionPattern> VersionParser::parse_fast() {
     post_ = std::nullopt;
     dev_ = std::nullopt;
 
-    // Parse release numbers separated by dots
     auto num = parse_number();
     if (!num) return std::nullopt;
     release_.push_back(*num);
-
     while (!is_done() && byte() == '.') {
-        bump_if_char('.');
+        ++pos_;
         num = parse_number();
         if (!num) { pos_ = saved_pos; return std::nullopt; }
         release_.push_back(*num);
     }
-
-    // Check nothing extra follows
     if (is_done()) return into_pattern();
     pos_ = saved_pos;
     return std::nullopt;
 }
 
 void VersionParser::parse_epoch_and_initial_release() {
-    // Check for epoch
     auto saved = pos_;
     auto num = parse_number();
     if (num && !is_done() && byte() == '!') {
         epoch_ = *num;
-        bump_if_char('!');
+        ++pos_;
     } else {
         pos_ = saved;
     }
 
-    // Parse first release number
     num = parse_number();
-    if (!num) throw VersionParseError("Expected version number");
+    if (!num) throw VersionParseError("Expected version number in: " + std::string(input_));
     release_.push_back(*num);
-
     parse_rest_of_release();
 }
 
 void VersionParser::parse_rest_of_release() {
     while (!is_done() && byte() == '.') {
-        bump_if_char('.');
-        if (is_done()) break;
+        size_t saved = pos_;
+        ++pos_;
         auto num = parse_number();
-        if (!num) break;
+        if (!num) {
+            pos_ = saved;
+            break;
+        }
         release_.push_back(*num);
     }
 }
 
 bool VersionParser::parse_wildcard() {
     if (!is_done() && byte() == '*') {
-        bump_if_char('*');
+        ++pos_;
         wildcard_ = true;
         return true;
     }
@@ -561,144 +787,127 @@ bool VersionParser::parse_wildcard() {
 }
 
 void VersionParser::parse_pre() {
-    if (is_done()) return;
-
     PrereleaseKind kind;
-    if (peek_ignore_ascii_case("alpha") || peek_ignore_ascii_case("a")) {
+    if (peek_ignore_ascii_case("alpha")) {
         kind = PrereleaseKind::Alpha;
-        // Consume alpha/a
-        if (peek_char_ignore_case('a')) {
-            bump_if_char('a');
-            if (peek_ignore_ascii_case("lpha")) {
-                for (int i = 0; i < 4 && !is_done(); ++i) bump_if_char(input_[pos_]);
-            }
-        }
-    } else if (peek_ignore_ascii_case("beta") || peek_ignore_ascii_case("b")) {
+        pos_ += 5;
+    } else if (peek_char_ignore_case('a')) {
+        kind = PrereleaseKind::Alpha;
+        pos_ += 1;
+    } else if (peek_ignore_ascii_case("beta")) {
         kind = PrereleaseKind::Beta;
-        if (peek_char_ignore_case('b')) {
-            bump_if_char('b');
-            if (peek_ignore_ascii_case("eta")) {
-                for (int i = 0; i < 3 && !is_done(); ++i) bump_if_char(input_[pos_]);
-            }
-        }
-    } else if (peek_ignore_ascii_case("rc") || peek_ignore_ascii_case("c") ||
-               peek_ignore_ascii_case("pre") || peek_ignore_ascii_case("preview")) {
+        pos_ += 4;
+    } else if (peek_char_ignore_case('b')) {
+        kind = PrereleaseKind::Beta;
+        pos_ += 1;
+    } else if (peek_ignore_ascii_case("preview")) {
         kind = PrereleaseKind::Rc;
-        if (peek_ignore_ascii_case("rc")) { bump_if_char('r'); bump_if_char('c'); }
-        else if (peek_ignore_ascii_case("preview")) {
-            for (int i = 0; i < 7; ++i) if (!is_done()) bump_if_char(input_[pos_]);
-        } else if (peek_ignore_ascii_case("pre")) {
-            for (int i = 0; i < 3; ++i) if (!is_done()) bump_if_char(input_[pos_]);
-        } else if (peek_char_ignore_case('c')) { bump_if_char('c'); }
+        pos_ += 7;
+    } else if (peek_ignore_ascii_case("pre")) {
+        kind = PrereleaseKind::Rc;
+        pos_ += 3;
+    } else if (peek_ignore_ascii_case("rc")) {
+        kind = PrereleaseKind::Rc;
+        pos_ += 2;
+    } else if (peek_char_ignore_case('c')) {
+        kind = PrereleaseKind::Rc;
+        pos_ += 1;
     } else {
         return;
     }
 
-    uint64_t number = 0;
-    auto num = parse_number();
-    if (num) number = *num;
-
+    if (!is_done() && (byte() == '.' || byte() == '-' || byte() == '_')) {
+        ++pos_;
+    }
+    uint64_t number = parse_number().value_or(0);
     pre_ = Prerelease{kind, number};
 }
 
 void VersionParser::parse_post() {
     if (peek_ignore_ascii_case("post")) {
-        bump_if("post");
+        pos_ += 4;
     } else if (peek_ignore_ascii_case("rev")) {
-        bump_if("rev");
-    } else if (peek_ignore_ascii_case("r")) {
-        bump_if_char('r');
-    } else if (byte() == '-') {
-        bump_if_char('-');
+        pos_ += 3;
+    } else if (peek_char_ignore_case('r')) {
+        pos_ += 1;
+    } else if (!is_done() && byte() == '-') {
+        pos_ += 1;
+    } else {
+        return;
     }
-
-    // Optional dot
-    if (!is_done() && byte() == '.') bump_if_char('.');
-
-    uint64_t number = 0;
-    auto num = parse_number();
-    if (num) number = *num;
-
-    post_ = number;
+    if (!is_done() && (byte() == '.' || byte() == '-' || byte() == '_')) {
+        ++pos_;
+    }
+    post_ = parse_number().value_or(0);
 }
 
 void VersionParser::parse_dev() {
-    bump_if("dev");
-    if (!is_done() && byte() == '.') bump_if_char('.');
-
-    uint64_t number = 0;
-    auto num = parse_number();
-    if (num) number = *num;
-
-    dev_ = number;
+    if (!peek_ignore_ascii_case("dev")) return;
+    pos_ += 3;
+    if (!is_done() && (byte() == '.' || byte() == '-' || byte() == '_')) {
+        ++pos_;
+    }
+    dev_ = parse_number().value_or(0);
 }
 
 void VersionParser::parse_local() {
-    if (byte() == '+') bump_if_char('+');
+    if (!is_done() && byte() == '+') ++pos_;
+    if (is_done()) throw VersionParseError("Empty local version segment in: " + std::string(input_));
 
     while (!is_done()) {
-        // Try numeric segment
-        auto saved = pos_;
-        auto num = parse_number();
-        if (num) {
-            local_.push_back(LocalSegment{*num});
-        } else {
-            pos_ = saved;
-            // String segment
-            std::string seg;
-            while (!is_done() && byte() != '.' && byte() != '+' &&
-                   !(byte() >= '0' && byte() <= '9')) {
-                seg += static_cast<char>(byte());
-                bump_if_char(byte());
+        std::string raw;
+        while (!is_done() && byte() != '.' && byte() != '-' && byte() != '_') {
+            unsigned char ch = byte();
+            if (!std::isalnum(ch)) {
+                throw VersionParseError("Invalid character in local version: " + std::string(input_));
             }
-            if (!seg.empty()) {
-                local_.push_back(LocalSegment{seg});
-            } else {
-                // Alphanumeric segment
-                while (!is_done() && byte() != '.' && byte() != '+') {
-                    seg += static_cast<char>(byte());
-                    bump_if_char(byte());
-                }
-                if (!seg.empty()) local_.push_back(LocalSegment{seg});
+            raw.push_back(static_cast<char>(std::tolower(ch)));
+            ++pos_;
+        }
+        if (raw.empty()) {
+            throw VersionParseError("Empty segment in local version: " + std::string(input_));
+        }
+        bool all_digits = std::all_of(raw.begin(), raw.end(), [](unsigned char c) {
+            return std::isdigit(c) != 0;
+        });
+        if (all_digits) {
+            uint64_t val = 0;
+            for (char c : raw) val = val * 10 + static_cast<uint64_t>(c - '0');
+            local_.push_back(LocalSegment{val});
+        } else {
+            local_.push_back(LocalSegment{std::move(raw)});
+        }
+        if (!is_done() && (byte() == '.' || byte() == '-' || byte() == '_')) {
+            ++pos_;
+            if (is_done()) {
+                throw VersionParseError("Trailing separator in local version: " + std::string(input_));
             }
         }
-
-        if (!is_done() && byte() == '.') bump_if_char('.');
     }
 }
 
 std::optional<uint64_t> VersionParser::parse_number() {
-    if (is_done()) return std::nullopt;
-    if (!std::isdigit(static_cast<unsigned char>(byte()))) return std::nullopt;
-
+    if (is_done() || !std::isdigit(static_cast<unsigned char>(byte()))) return std::nullopt;
     uint64_t val = 0;
     while (!is_done() && std::isdigit(static_cast<unsigned char>(byte()))) {
-        val = val * 10 + (byte() - '0');
-        bump_if_char(byte());
+        val = val * 10 + static_cast<uint64_t>(byte() - '0');
+        ++pos_;
     }
     return val;
 }
 
 void VersionParser::bump_while(auto predicate) {
-    while (!is_done() && predicate(byte())) {
-        bump_if_char(byte());
-    }
+    while (!is_done() && predicate(byte())) ++pos_;
 }
 
 bool VersionParser::bump_if(std::string_view s) {
     if (pos_ + s.size() > input_.size()) return false;
-    if (input_.substr(pos_, s.size()) == s) {
-        pos_ += s.size();
-        return true;
-    }
+    if (input_.substr(pos_, s.size()) == s) { pos_ += s.size(); return true; }
     return false;
 }
 
 bool VersionParser::bump_if_char(char c) {
-    if (!is_done() && byte() == c) {
-        ++pos_;
-        return true;
-    }
+    if (!is_done() && static_cast<char>(byte()) == c) { ++pos_; return true; }
     return false;
 }
 
@@ -711,10 +920,7 @@ int VersionParser::bump_if_string_set(const std::vector<std::string_view>& strin
 
 std::optional<uint8_t> VersionParser::bump_if_byte_set(const std::vector<uint8_t>& bytes) {
     for (auto b : bytes) {
-        if (!is_done() && byte() == b) {
-            bump_if_char(static_cast<char>(b));
-            return b;
-        }
+        if (!is_done() && byte() == b) { ++pos_; return b; }
     }
     return std::nullopt;
 }
@@ -726,23 +932,15 @@ bool VersionParser::is_done() const { return pos_ >= input_.size(); }
 
 bool VersionParser::starts_with_ignore_ascii_case(std::string_view needle, std::string_view haystack) const {
     if (needle.size() > haystack.size()) return false;
-    for (size_t i = 0; i < needle.size(); ++i) {
-        char n = static_cast<char>(std::tolower(static_cast<unsigned char>(needle[i])));
-        char h = static_cast<char>(std::tolower(static_cast<unsigned char>(haystack[i])));
-        if (n != h) return false;
-    }
-    return true;
+    return iequals_ascii(needle, haystack.substr(0, needle.size()));
 }
 
 uint64_t VersionParser::parse_u64(std::span<const uint8_t> digits) {
     uint64_t val = 0;
-    for (auto d : digits) {
-        val = val * 10 + (d - '0');
-    }
+    for (auto d : digits) val = val * 10 + static_cast<uint64_t>(d - '0');
     return val;
 }
 
-// Additional parser helpers
 bool VersionParser::peek_ignore_ascii_case(std::string_view s) const {
     if (pos_ + s.size() > input_.size()) return false;
     return starts_with_ignore_ascii_case(s, input_.substr(pos_));
@@ -750,14 +948,14 @@ bool VersionParser::peek_ignore_ascii_case(std::string_view s) const {
 
 bool VersionParser::peek_char_ignore_case(char c) const {
     if (is_done()) return false;
-    return std::tolower(static_cast<unsigned char>(byte())) == std::tolower(static_cast<unsigned char>(c));
+    return std::tolower(static_cast<unsigned char>(byte())) ==
+           std::tolower(static_cast<unsigned char>(c));
 }
 
 char VersionParser::peek_non_space() const {
     size_t p = pos_;
     while (p < input_.size() && std::isspace(static_cast<unsigned char>(input_[p]))) ++p;
-    if (p >= input_.size()) return '\0';
-    return static_cast<char>(input_[p]);
+    return p < input_.size() ? input_[p] : '\0';
 }
 
 } // namespace detail

@@ -1,0 +1,6 @@
+add_library(yv_distribution_filename STATIC
+    src/distribution_filename.cpp
+)
+target_include_directories(yv_distribution_filename PUBLIC include)
+target_link_libraries(yv_distribution_filename PUBLIC yv_normalize yv_pep440 yv_platform_tags yv_cache_key)
+set_target_properties(yv_distribution_filename PROPERTIES CXX_STANDARD 20)

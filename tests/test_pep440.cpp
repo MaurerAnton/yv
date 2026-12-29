@@ -185,11 +185,12 @@ void test_spec_less_equal() {
 }
 
 void test_spec_tilde_equal() {
-    // ~=X.Y means >=X.Y, <X.(Y+1).0
+    // По PEP 440 ~=X.Y означает >=X.Y, ==X.* (т.е. < (X+1).0)
     auto spec = VersionSpecifier::parse("~=1.2");
     assert(spec.contains(Version::parse("1.2.0")));
     assert(spec.contains(Version::parse("1.2.99")));
-    assert(!spec.contains(Version::parse("1.3.0")));
+    assert(spec.contains(Version::parse("1.3.0")));
+    assert(!spec.contains(Version::parse("2.0.0")));
     assert(!spec.contains(Version::parse("1.1.0")));
     std::cout << "  PASS: spec_tilde_equal" << std::endl;
 }

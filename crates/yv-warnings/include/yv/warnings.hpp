@@ -1,51 +1,84 @@
 #pragma once
 
+#include "yv/errors.hpp"
+
 #include <atomic>
 #include <functional>
 #include <mutex>
 #include <string>
+#include <string_view>
 #include <unordered_set>
+#include <vector>
 
 namespace yv {
 
-/// Global flag: whether user-facing warnings are enabled.
+/// Глобальный флаг: включены ли пользовательские предупреждения.
 inline std::atomic<bool> WARNINGS_ENABLED{false};
 
-/// Enable user-facing warnings.
-inline void enable_warnings() {
+/// Проверить, включены ли пользовательские предупреждения.
+inline bool is_enabled() {
+    return WARNINGS_ENABLED.load(std::memory_order_relaxed);
+}
+
+/// Включить пользовательские предупреждения.
+inline void enable() {
     WARNINGS_ENABLED.store(true, std::memory_order_relaxed);
 }
 
-/// Disable user-facing warnings.
-inline void disable_warnings() {
+/// Удобный алиас.
+inline void enable_warnings() { enable(); }
+
+/// Выключить пользовательские предупреждения.
+inline void disable() {
     WARNINGS_ENABLED.store(false, std::memory_order_relaxed);
 }
 
-/// Issue a user-facing warning (to stderr) if warnings are enabled.
-/// The message is printed in bold with a yellow "warning:" prefix.
+/// Удобный алиас.
+inline void disable_warnings() { disable(); }
+
+/// Сбросить множество дедупликации предупреждений (для тестов).
+void clear_warnings_deduplication();
+
+/// Вывести пользовательское предупреждение в stderr, если предупреждения включены.
 void warn_user(const std::string& message);
 
-/// Issue a user-facing warning once (deduplicated by message content).
-/// Uses a global mutex-protected set to track issued warnings.
+/// Вывести пользовательское предупреждение один раз (дедупликация по тексту).
 void warn_user_once(const std::string& message);
 
-/// Format an error chain to a writable stream.
-/// level: e.g., "error" or "warning"
-/// color: ANSI color code as a string (e.g., "31" for red, "33" for yellow).
-/// Returns the formatted error chain as a string.
+/// Вывести предупреждение с цепочкой причин и подсказками (аналог write_warning_chain).
+void write_warning_chain(const std::exception& err,
+                         const Hints& hints = Hints::none(),
+                         std::ostream* out = nullptr);
+
+/// Вывести предупреждение с цепочкой причин один раз (дедупликация полного отрендеренного текста).
+void write_warning_chain_once(const std::exception& err,
+                              const Hints& hints = Hints::none(),
+                              std::ostream* out = nullptr);
+
+/// Вывести предупреждение с цепочкой причин, если предупреждения включены.
+void warn_user_with_chain(const std::exception& err,
+                          const Hints& hints = Hints::none());
+
+/// Вывести предупреждение с цепочкой причин один раз, если предупреждения включены.
+void warn_user_once_with_chain(const std::exception& err,
+                               const Hints& hints = Hints::none());
+
+/// Форматирование цепочки ошибок/предупреждений (совместимость со старым API).
 std::string format_error_chain(
     const std::string& message,
     const std::vector<std::string>& sources,
     const std::string& level,
     const std::string& ansi_color);
 
-/// RAII helper to temporarily enable warnings in a scope.
+/// RAII-помощник для временного включения/выключения предупреждений.
 class ScopedWarnings {
 public:
-    explicit ScopedWarnings(bool enable = true) : prev_(WARNINGS_ENABLED.exchange(enable, std::memory_order_relaxed)) {}
+    explicit ScopedWarnings(bool enable = true)
+        : prev_(WARNINGS_ENABLED.exchange(enable, std::memory_order_relaxed)) {}
     ~ScopedWarnings() { WARNINGS_ENABLED.store(prev_, std::memory_order_relaxed); }
     ScopedWarnings(const ScopedWarnings&) = delete;
     ScopedWarnings& operator=(const ScopedWarnings&) = delete;
+
 private:
     bool prev_;
 };

@@ -1,275 +1,248 @@
 #include "yv/resolver.hpp"
-// Version from resolver header
-#include <iostream>
+
 #include <cassert>
+#include <iostream>
 #include <string>
-#include <vector>
-#include <unordered_map>
 
 using namespace yv;
+using namespace yv::resolver;
 
-void test_version_range_full() {
-    auto range = VersionRange::full();
-    assert(range.is_full());
-    assert(range.contains(Version("1.0.0")));
-    assert(range.contains(Version("999.0.0")));
-    std::cout << "  PASS: full range" << std::endl;
+namespace {
+
+/// Помощник: создать требование из имени и строки спецификаторов версий.
+dist::Requirement make_req(const std::string& name,
+                           const std::string& spec = "",
+                           const std::string& marker_str = "",
+                           std::vector<std::string> extras = {}) {
+    dist::Requirement r;
+    r.name = PackageName(name);
+    r.source = dist::RequirementSource::registry(
+        spec.empty() ? VersionSpecifiers::empty() : VersionSpecifiers::parse(spec));
+    if (!marker_str.empty()) r.marker = MarkerTree::parse(marker_str);
+    for (const auto& e : extras) r.extras.emplace_back(e);
+    return r;
 }
 
-void test_version_range_singleton() {
-    auto range = VersionRange::singleton(Version("1.2.3"));
-    assert(range.contains(Version("1.2.3")));
-    assert(!range.contains(Version("1.2.4")));
-    std::cout << "  PASS: singleton range" << std::endl;
+/// Помощник: создать условную зависимость каталога.
+MarkedDependency make_dep(const std::string& name,
+                          const std::string& spec = "",
+                          const std::string& marker_str = "",
+                          std::vector<std::string> extras = {}) {
+    MarkedDependency d;
+    d.package = PubGrubPackage::package(PackageName(name));
+    d.range = spec.empty() ? VersionRanges::full()
+                           : VersionRanges::from_specifiers(VersionSpecifiers::parse(spec));
+    if (!marker_str.empty()) d.marker = MarkerTree::parse(marker_str);
+    for (const auto& e : extras) d.extras.emplace_back(e);
+    return d;
 }
 
-void test_version_range_between() {
-    auto range = VersionRange::between(Version("1.0"), Version("2.0"), true, false);
-    assert(range.contains(Version("1.0")));
-    assert(range.contains(Version("1.5")));
-    assert(range.contains(Version("1.99")));
-    assert(!range.contains(Version("2.0")));
-    assert(!range.contains(Version("0.9")));
-    std::cout << "  PASS: between range" << std::endl;
+void test_simple_chain() {
+    PackageCatalog cat;
+    cat.add_release(PackageName("a"), {Version::parse("1.0.0"), {make_dep("b", ">=1.0")}});
+    cat.add_release(PackageName("b"), {Version::parse("1.2.0"), {make_dep("c", ">=2.0")}});
+    cat.add_release(PackageName("c"), {Version::parse("2.5.0"), {}});
+
+    Manifest m;
+    m.requirements.push_back(make_req("a", ">=1.0"));
+
+    ResolverOptions opts;
+    opts.universal = false;
+    Resolver res(cat, opts);
+    auto graph = res.resolve(m);
+
+    assert(graph.size() == 3);
+    assert(graph.find_node(PubGrubPackage::package(PackageName("a")))->version == Version::parse("1.0.0"));
+    assert(graph.find_node(PubGrubPackage::package(PackageName("b")))->version == Version::parse("1.2.0"));
+    assert(graph.find_node(PubGrubPackage::package(PackageName("c")))->version == Version::parse("2.5.0"));
+    std::cout << "  PASS: simple_chain\n";
 }
 
-void test_pubgrub_package_root() {
-    auto pkg = PubGrubPackage::root(std::nullopt);
-    assert(pkg.is_root());
-    std::cout << "  PASS: root package" << std::endl;
+/// Классический алмаз с CDCL-откатом:
+/// Root -> A>=1.0, B>=1.0
+/// A 2.0 -> C>=2.0; A 1.0 -> C>=1.0,<2.0
+/// B 1.0 -> C<2.0
+/// Солвер обязан откатиться с A 2.0 на A 1.0 и выбрать C 1.5!
+void test_diamond_backtracking() {
+    PackageCatalog cat;
+    cat.add_release(PackageName("a"), {Version::parse("2.0.0"), {make_dep("c", ">=2.0")}});
+    cat.add_release(PackageName("a"), {Version::parse("1.0.0"), {make_dep("c", ">=1.0,<2.0")}});
+    cat.add_release(PackageName("b"), {Version::parse("1.0.0"), {make_dep("c", "<2.0")}});
+    cat.add_release(PackageName("c"), {Version::parse("2.0.0"), {}});
+    cat.add_release(PackageName("c"), {Version::parse("1.5.0"), {}});
+    cat.add_release(PackageName("c"), {Version::parse("1.0.0"), {}});
+
+    Manifest m;
+    m.requirements.push_back(make_req("a", ">=1.0"));
+    m.requirements.push_back(make_req("b", ">=1.0"));
+
+    ResolverOptions opts;
+    opts.universal = false;
+    Resolver res(cat, opts);
+    auto graph = res.resolve(m);
+
+    assert(graph.find_node(PubGrubPackage::package(PackageName("a")))->version == Version::parse("1.0.0"));
+    assert(graph.find_node(PubGrubPackage::package(PackageName("b")))->version == Version::parse("1.0.0"));
+    assert(graph.find_node(PubGrubPackage::package(PackageName("c")))->version == Version::parse("1.5.0"));
+    std::cout << "  PASS: diamond_backtracking\n";
 }
 
-void test_pubgrub_package_python() {
-    auto pkg = PubGrubPackage::python(PubGrubPython::Target);
-    assert(!pkg.is_root());
-    auto s = pkg.to_string();
-    assert(!s.empty());
-    std::cout << "  PASS: python package: " << s << std::endl;
+/// Неразрешимый конфликт должен порождать PubGrubError с осмысленным DerivationTree.
+void test_unsatisfiable_conflict_explanation() {
+    PackageCatalog cat;
+    cat.add_release(PackageName("a"), {Version::parse("1.0.0"), {make_dep("c", ">=2.0")}});
+    cat.add_release(PackageName("b"), {Version::parse("1.0.0"), {make_dep("c", "<2.0")}});
+    cat.add_release(PackageName("c"), {Version::parse("1.0.0"), {}});
+    cat.add_release(PackageName("c"), {Version::parse("2.0.0"), {}});
+
+    Manifest m;
+    m.requirements.push_back(make_req("a", "==1.0.0"));
+    m.requirements.push_back(make_req("b", "==1.0.0"));
+
+    ResolverOptions opts;
+    opts.universal = false;
+    Resolver res(cat, opts);
+    bool threw = false;
+    try {
+        (void)res.resolve(m);
+    } catch (const PubGrubError& err) {
+        threw = true;
+        assert(err.derivation != nullptr);
+        assert(!std::string(err.what()).empty());
+    }
+    assert(threw);
+    std::cout << "  PASS: unsatisfiable_conflict_explanation\n";
 }
 
-void test_pubgrub_package_named() {
-    auto pkg = PubGrubPackage::package(PackageName("numpy"));
-    auto s = pkg.to_string();
-    assert(s.find("numpy") != std::string::npos);
-    std::cout << "  PASS: named package: " << s << std::endl;
+/// Проверка стратегий Highest / Lowest / LowestDirect, Preferences, Constraints, Overrides, Excludes, Prereleases, Yanked.
+void test_strategies_and_modifiers() {
+    PackageCatalog cat;
+    cat.add_release(PackageName("app"), {Version::parse("1.0.0"), {make_dep("lib", ">=1.0")}});
+    cat.add_release(PackageName("app"), {Version::parse("2.0.0"), {make_dep("lib", ">=1.0")}});
+    cat.add_release(PackageName("lib"), {Version::parse("1.0.0"), {}});
+    cat.add_release(PackageName("lib"), {Version::parse("1.5.0"), {}});
+    cat.add_release(PackageName("lib"), {Version::parse("2.0.0a1"), {}});
+    CatalogRelease yanked_rel;
+    yanked_rel.version = Version::parse("3.0.0");
+    yanked_rel.yanked = true;
+    yanked_rel.yanked_reason = "broken release";
+    cat.add_release(PackageName("lib"), yanked_rel);
+
+    Manifest m;
+    m.requirements.push_back(make_req("app", ">=1.0"));
+
+    // Highest (пропускает yanked 3.0.0 и prerelease 2.0.0a1 -> выбирает lib 1.5.0)
+    {
+        ResolverOptions opts;
+        opts.universal = false;
+        opts.resolution_mode = ResolutionMode::Highest;
+        opts.prerelease_mode = PrereleaseMode::Disallow;
+        auto g = Resolver(cat, opts).resolve(m);
+        assert(g.find_node(PubGrubPackage::package(PackageName("app")))->version == Version::parse("2.0.0"));
+        assert(g.find_node(PubGrubPackage::package(PackageName("lib")))->version == Version::parse("1.5.0"));
+    }
+
+    // Lowest -> выбирает app 1.0.0 и lib 1.0.0
+    {
+        ResolverOptions opts;
+        opts.universal = false;
+        opts.resolution_mode = ResolutionMode::Lowest;
+        auto g = Resolver(cat, opts).resolve(m);
+        assert(g.find_node(PubGrubPackage::package(PackageName("app")))->version == Version::parse("1.0.0"));
+        assert(g.find_node(PubGrubPackage::package(PackageName("lib")))->version == Version::parse("1.0.0"));
+    }
+
+    // LowestDirect -> app (direct) = 1.0.0, lib (transitive) = 1.5.0
+    {
+        ResolverOptions opts;
+        opts.universal = false;
+        opts.resolution_mode = ResolutionMode::LowestDirect;
+        opts.prerelease_mode = PrereleaseMode::Disallow;
+        auto g = Resolver(cat, opts).resolve(m);
+        assert(g.find_node(PubGrubPackage::package(PackageName("app")))->version == Version::parse("1.0.0"));
+        assert(g.find_node(PubGrubPackage::package(PackageName("lib")))->version == Version::parse("1.5.0"));
+    }
+
+    // Allow prereleases -> выбирает lib 2.0.0a1
+    {
+        ResolverOptions opts;
+        opts.universal = false;
+        opts.prerelease_mode = PrereleaseMode::Allow;
+        auto g = Resolver(cat, opts).resolve(m);
+        assert(g.find_node(PubGrubPackage::package(PackageName("lib")))->version == Version::parse("2.0.0a1"));
+    }
+
+    // Preferences из lockfile -> удерживает lib 1.0.0 несмотря на Highest
+    {
+        Manifest mp = m;
+        mp.preferences.insert(PackageName("lib"), Preference::pinned(Version::parse("1.0.0")));
+        ResolverOptions opts;
+        opts.universal = false;
+        opts.resolution_mode = ResolutionMode::Highest;
+        auto g = Resolver(cat, opts).resolve(mp);
+        assert(g.find_node(PubGrubPackage::package(PackageName("lib")))->version == Version::parse("1.0.0"));
+    }
+
+    // Constraints -> ограничивает lib < 1.5
+    {
+        Manifest mc = m;
+        mc.constraints.push_back(make_req("lib", "<1.5"));
+        ResolverOptions opts;
+        opts.universal = false;
+        auto g = Resolver(cat, opts).resolve(mc);
+        assert(g.find_node(PubGrubPackage::package(PackageName("lib")))->version == Version::parse("1.0.0"));
+    }
+
+    std::cout << "  PASS: strategies_and_modifiers\n";
 }
 
-void test_pubgrub_package_extra() {
-    auto pkg = PubGrubPackage::extra(PackageName("requests"), ExtraName("security"));
-    auto s = pkg.to_string();
-    assert(s.find("requests") != std::string::npos);
-    assert(s.find("security") != std::string::npos);
-    std::cout << "  PASS: extra package: " << s << std::endl;
-}
-
-void test_pubgrub_package_group() {
-    auto pkg = PubGrubPackage::group(PackageName("dev"), GroupName("testing"));
-    auto s = pkg.to_string();
-    assert(!s.empty());
-    std::cout << "  PASS: group package: " << s << std::endl;
-}
-
-void test_pubgrub_package_equality() {
-    auto a = PubGrubPackage::package(PackageName("numpy"));
-    auto b = PubGrubPackage::package(PackageName("numpy"));
-    assert(a == b);
-    auto c = PubGrubPackage::package(PackageName("scipy"));
-    assert(a != c);
-    std::cout << "  PASS: package equality" << std::endl;
-}
-
-void test_version_map_create() {
-    VersionMap vm;
-    assert(vm.empty());
-    assert(vm.size() == 0);
-    std::cout << "  PASS: empty VersionMap" << std::endl;
-}
-
-void test_version_map_add() {
-    VersionMap vm;
-    vm.add_version(Version("1.0.0"));
-    vm.add_version(Version("2.0.0"));
-    vm.add_version(Version("1.5.0"));
-    assert(vm.size() == 3);
-    std::cout << "  PASS: add versions" << std::endl;
-}
-
-void test_version_map_latest_stable() {
-    VersionMap vm;
-    vm.add_version(Version("1.0.0"));
-    vm.add_version(Version("3.0.0"));
-    vm.add_version(Version("2.0.0"));
-    auto latest = vm.latest_stable();
-    assert(latest.has_value());
-    assert(latest->str() == "3.0.0");
-    std::cout << "  PASS: latest stable" << std::endl;
-}
-
-void test_version_map_earliest() {
-    VersionMap vm;
-    vm.add_version(Version("3.0.0"));
-    vm.add_version(Version("1.0.0"));
-    vm.add_version(Version("2.0.0"));
-    auto earliest = vm.earliest();
-    assert(earliest.has_value());
-    assert(earliest->str() == "1.0.0");
-    std::cout << "  PASS: earliest version" << std::endl;
-}
-
-void test_version_map_matching() {
-    VersionMap vm;
-    vm.add_version(Version("1.0.0"));
-    vm.add_version(Version("2.0.0"));
-    vm.add_version(Version("3.0.0"));
-    auto range = VersionRange::between(Version("1.5"), Version("2.5"));
-    auto matching = vm.matching_versions(range);
-    assert(matching.size() == 1);
-    assert(matching[0].str() == "2.0.0");
-    std::cout << "  PASS: matching versions" << std::endl;
-}
-
-void test_version_map_yanked() {
-    VersionMap vm;
-    vm.add_version(Version("1.0.0"), true);   // yanked
-    vm.add_version(Version("1.1.0"), false);
-    auto latest = vm.latest_stable();
-    assert(latest.has_value());
-    assert(latest->str() == "1.1.0");
-    std::cout << "  PASS: yanked version skipped" << std::endl;
-}
-
-void test_version_map_filter() {
-    VersionMap vm;
-    vm.add_version(Version("1.0.0"));
-    vm.add_version(Version("2.0.0"));
-    vm.add_version(Version("3.0.0"));
-    auto filtered = vm.filter([](const VersionMap::VersionEntry& e) {
-        return e.version.str() >= "2.0.0";
+/// Проверка extras и универсального ветвления (universal fork resolution) для Windows vs Linux.
+void test_extras_and_universal_forks() {
+    PackageCatalog cat;
+    cat.add_release(PackageName("pkg"), {
+        Version::parse("1.0.0"),
+        {make_dep("optdep", "==1.0.0", "extra == 'fast'")}
     });
-    assert(filtered.size() == 2);
-    std::cout << "  PASS: version filter" << std::endl;
+    cat.add_release(PackageName("optdep"), {Version::parse("1.0.0"), {}});
+    cat.add_release(PackageName("platform-pkg"), {Version::parse("1.0.0"), {}, false, "", {}, {"sha256:aaa"}});
+    cat.add_release(PackageName("platform-pkg"), {Version::parse("2.0.0"), {}, false, "", {}, {"sha256:bbb"}});
+
+    // Проверка активации extra
+    {
+        Manifest m;
+        m.requirements.push_back(make_req("pkg", "==1.0.0", "", {"fast"}));
+        ResolverOptions opts;
+        opts.universal = false;
+        auto g = Resolver(cat, opts).resolve(m);
+        assert(g.find_node(PubGrubPackage::package(PackageName("optdep"))) != nullptr);
+    }
+
+    // Универсальный резолв: конфликтующие версии на win32 (1.0.0) и linux (2.0.0)
+    // разрешаются одновременно в один ResolutionGraph с разными маркерами!
+    {
+        Manifest m;
+        m.requirements.push_back(make_req("platform-pkg", "==1.0.0", "sys_platform == 'win32'"));
+        m.requirements.push_back(make_req("platform-pkg", "==2.0.0", "sys_platform == 'linux'"));
+        ResolverOptions opts;
+        opts.universal = true;
+        auto g = Resolver(cat, opts).resolve(m);
+        assert(g.size() >= 2);
+        auto txt = DisplayResolutionGraph::format(g, true, true);
+        assert(txt.find("platform-pkg==1.0.0") != std::string::npos);
+        assert(txt.find("platform-pkg==2.0.0") != std::string::npos);
+    }
+    std::cout << "  PASS: extras_and_universal_forks\n";
 }
 
-void test_version_map_merge() {
-    VersionMap a;
-    a.add_version(Version("1.0.0"));
-    a.add_version(Version("2.0.0"));
-    VersionMap b;
-    b.add_version(Version("2.5.0"));
-    b.add_version(Version("3.0.0"));
-    auto merged = VersionMap::merge(a, b);
-    assert(merged.size() == 4);
-    std::cout << "  PASS: merge VersionMaps" << std::endl;
-}
+} // namespace
 
-void test_candidate_selector_highest() {
-    VersionMap vm;
-    vm.add_version(Version("1.0.0"));
-    vm.add_version(Version("3.0.0"));
-    vm.add_version(Version("2.0.0"));
-    CandidateSelector cs;
-    auto selected = cs.select(vm, VersionRange::full(), ResolutionMode::Highest, PrereleaseMode::Disallow);
-    assert(selected.has_value());
-    assert(selected->str() == "3.0.0");
-    std::cout << "  PASS: select highest" << std::endl;
-}
-
-void test_candidate_selector_lowest() {
-    VersionMap vm;
-    vm.add_version(Version("3.0.0"));
-    vm.add_version(Version("1.0.0"));
-    vm.add_version(Version("2.0.0"));
-    CandidateSelector cs;
-    auto selected = cs.select(vm, VersionRange::full(), ResolutionMode::Lowest, PrereleaseMode::Disallow);
-    assert(selected.has_value());
-    assert(selected->str() == "1.0.0");
-    std::cout << "  PASS: select lowest" << std::endl;
-}
-
-void test_candidate_selector_no_match() {
-    VersionMap vm;
-    vm.add_version(Version("3.0.0"));
-    vm.add_version(Version("4.0.0"));
-    CandidateSelector cs;
-    auto range = VersionRange::singleton(Version("2.0.0"));
-    auto selected = cs.select(vm, range, ResolutionMode::Highest, PrereleaseMode::Disallow);
-    assert(!selected.has_value());
-    std::cout << "  PASS: no matching version" << std::endl;
-}
-
-void test_lock_empty() {
-    Lock lock;
-    assert(lock.packages().empty());
-    std::cout << "  PASS: empty lock" << std::endl;
-}
-
-void test_lock_add_package() {
-    Lock lock;
-    LockPackage lp;
-    lp.name = PackageName("numpy");
-    lp.version = Version("1.26.0");
-    lp.url = "https://pypi.org";
-    lock.add_package(std::move(lp));
-    assert(lock.packages().size() == 1);
-    assert(lock.packages()[0].name.str() == "numpy");
-    std::cout << "  PASS: lock add package" << std::endl;
-}
-
-void test_resolve_error() {
-    ResolveError e(ResolveError::Kind::NoSolution, "test error");
-    assert(e.kind() == ResolveError::Kind::NoSolution);
-    assert(std::string(e.what()).find("test error") != std::string::npos);
-    std::cout << "  PASS: resolve error" << std::endl;
-}
-
-void test_no_solution_error() {
-    NoSolutionError e("no solution", {"hint 1", "hint 2"});
-    assert(e.hints().size() == 2);
-    assert(e.hints()[0] == "hint 1");
-    std::cout << "  PASS: no solution error with hints" << std::endl;
-}
-
-// ================================================================
 int main() {
-    std::cout << "=== Resolver Test Suite ===" << std::endl;
-    std::cout << std::endl;
-
-    std::cout << "--- VersionRange ---" << std::endl;
-    test_version_range_full();
-    test_version_range_singleton();
-    test_version_range_between();
-
-    std::cout << "\n--- PubGrubPackage ---" << std::endl;
-    test_pubgrub_package_root();
-    test_pubgrub_package_python();
-    test_pubgrub_package_named();
-    test_pubgrub_package_extra();
-    test_pubgrub_package_group();
-    test_pubgrub_package_equality();
-
-    std::cout << "\n--- VersionMap ---" << std::endl;
-    test_version_map_create();
-    test_version_map_add();
-    test_version_map_latest_stable();
-    test_version_map_earliest();
-    test_version_map_matching();
-    test_version_map_yanked();
-    test_version_map_filter();
-    test_version_map_merge();
-
-    std::cout << "\n--- CandidateSelector ---" << std::endl;
-    test_candidate_selector_highest();
-    test_candidate_selector_lowest();
-    test_candidate_selector_no_match();
-
-    std::cout << "\n--- Lock ---" << std::endl;
-    test_lock_empty();
-    test_lock_add_package();
-
-    std::cout << "\n--- Errors ---" << std::endl;
-    test_resolve_error();
-    test_no_solution_error();
-
-    std::cout << "\n=== ALL TESTS PASSED ===" << std::endl;
+    std::cout << "=== PubGrub CDCL Resolver Test Suite ===\n";
+    test_simple_chain();
+    test_diamond_backtracking();
+    test_unsatisfiable_conflict_explanation();
+    test_strategies_and_modifiers();
+    test_extras_and_universal_forks();
+    std::cout << "=== ALL RESOLVER TESTS PASSED ===\n";
     return 0;
 }

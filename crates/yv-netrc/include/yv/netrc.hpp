@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <optional>
+#include <ostream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -22,6 +23,8 @@ struct Authenticator {
 
     /// Supply a password.
     std::string password;
+
+    bool operator==(const Authenticator&) const = default;
 };
 
 /// Error type for netrc parsing failures.
@@ -99,6 +102,19 @@ public:
 
     /// Find the authenticator for a given host, or fall back to "default".
     const Authenticator* find_or_default(const std::string& host) const;
+
+    /// Lookup an authenticator by host (returns optional copy).
+    std::optional<Authenticator> lookup(const std::string& host) const {
+        if (auto* p = find_or_default(host)) return *p;
+        return std::nullopt;
+    }
+
+    /// Format netrc entries (parity with upstream Display impl).
+    std::string to_string() const;
+
+    friend std::ostream& operator<<(std::ostream& os, const Netrc& netrc) {
+        return os << netrc.to_string();
+    }
 
 private:
     /// Determine the netrc file path from environment variables.

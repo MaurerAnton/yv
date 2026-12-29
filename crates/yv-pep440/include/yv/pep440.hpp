@@ -207,13 +207,19 @@ namespace detail { class VersionParser; }
 /// semantics and pre-release exclusion rules.
 class Version {
 public:
-    // --- Constructors ---
+    // --- Конструкторы и фабрики ---
     Version();
     explicit Version(std::vector<uint64_t> release);
 
     static Version parse(std::string_view s);
+    static std::optional<Version> try_parse(std::string_view s);
+    static Version from_str_with_lenient(std::string_view s);
+    static Version min_version();
+    static Version max_version();
+    static Version min_sentinel(uint64_t epoch, std::vector<uint64_t> release);
+    static Version max_sentinel(uint64_t epoch, std::vector<uint64_t> release);
 
-    // --- Builder methods ---
+    // --- Методы-строители ---
     Version& with_epoch(uint64_t e);
     Version& with_pre(std::optional<Prerelease> p);
     Version& with_post(std::optional<uint64_t> p);
@@ -221,9 +227,11 @@ public:
     Version& with_local(LocalVersion lv);
     Version& without_local();
     Version with_release(std::vector<uint64_t> release) const;
+    Version without_local_copy() const;
 
-    // --- Accessors ---
+    // --- Методы доступа ---
     uint64_t epoch() const;
+    const std::vector<uint64_t>& release() const { return release_; }
     std::vector<uint64_t> release_numbers() const;
     size_t release_len() const;
     std::optional<Prerelease> pre() const;
@@ -238,16 +246,17 @@ public:
     bool any_prerelease() const { return is_pre() || is_dev(); }
     bool is_stable() const { return !is_pre() && !is_dev(); }
 
-    // --- Modifiers ---
+    // --- Модификаторы ---
     Version only_release() const;
     Version only_release_trimmed() const;
     Version without_trailing_zeros() const;
 
-    // --- Ordering ---
+    // --- Порядок и хэширование (PEP 440) ---
     std::strong_ordering operator<=>(const Version& other) const;
-    bool operator==(const Version& other) const = default;
+    bool operator==(const Version& other) const;
+    uint64_t cache_key_hash() const;
 
-    // --- Display ---
+    // --- Строковое представление ---
     std::string to_string() const;
     std::string to_pep440_string() const;
     std::string to_short_string() const;
@@ -260,11 +269,14 @@ private:
     std::optional<uint64_t> dev_;
     LocalVersion local_;
 
-    // Internal-only: min/max sentinels for boundary versions
-    std::optional<uint64_t> min_;
-    std::optional<uint64_t> max_;
+    // Внутренние граничные маркеры (min/max) для точных интервалов VersionRanges
+    bool is_min_sentinel_{false};
+    bool is_max_sentinel_{false};
+    std::string raw_string_;
 
     friend class detail::VersionParser;
+    friend class VersionSpecifier;
+    friend class VersionRanges;
 };
 
 // ============================================================================
@@ -354,11 +366,12 @@ public:
     std::string to_string() const;
 
     bool operator==(const VersionSpecifier& other) const;
-    auto operator<=>(const VersionSpecifier& other) const;
+    std::strong_ordering operator<=>(const VersionSpecifier& other) const;
 
 private:
     Operator operator_;
     Version version_;
+    std::string raw_arbitrary_;
 };
 
 // ============================================================================
@@ -491,7 +504,18 @@ struct VersionBounds {
 // Free functions
 // ============================================================================
 
-/// Convert local version to string representation
+/// Преобразовать локальную версию в строковое представление.
 std::string local_version_to_string(const LocalVersion& lv);
 
 } // namespace yv
+
+#include "yv/pep440/version_ranges.hpp"
+
+namespace std {
+template <>
+struct hash<yv::Version> {
+    size_t operator()(const yv::Version& v) const noexcept {
+        return static_cast<size_t>(v.cache_key_hash());
+    }
+};
+} // namespace std

@@ -1,126 +1,116 @@
+// yv-python: обратно совместимый фасад PythonManager поверх новых крейтов
+// ZERO std::system / ZERO popen — всё делегируется в yv_python_interpreter/managed/discovery.
+
 #include "yv/python.hpp"
+
 #include <algorithm>
-#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <regex>
 #include <sstream>
+#include <string>
+#include <system_error>
+#include <vector>
 
 namespace yv::python {
 
 // ============================================================
-// PythonVersion
+// LegacyPythonVersion
 // ============================================================
-std::optional<PythonVersion> PythonVersion::parse(std::string_view s) {
-    PythonVersion v;
-    // Parse "3.12.1", "3.10.0a5", "3.8"
+
+std::optional<LegacyPythonVersion> LegacyPythonVersion::parse(std::string_view s) {
+    LegacyPythonVersion v;
     const char* p = s.data();
     const char* end = p + s.size();
 
     auto parse_int = [&](uint64_t& out) -> bool {
         out = 0;
+        const char* start = p;
         while (p < end && *p >= '0' && *p <= '9') {
-            out = out * 10 + (*p - '0');
+            out = out * 10 + static_cast<uint64_t>(*p - '0');
             ++p;
         }
-        return out > 0 || (p > s.data() && *(p-1) == '0');
+        return p > start;
     };
 
     if (!parse_int(v.major)) return std::nullopt;
     if (p < end && *p == '.') { ++p; parse_int(v.minor); }
     if (p < end && *p == '.') { ++p; parse_int(v.patch); }
 
-    // Parse pre-release suffix
     if (p < end) {
-        std::string suffix;
-        while (p < end) suffix += *p++;
+        std::string suffix(p, end);
         if (!suffix.empty()) v.prerelease = suffix;
     }
-
     return v;
 }
 
-std::string PythonVersion::to_string() const {
+std::string LegacyPythonVersion::to_string() const {
     std::ostringstream oss;
     oss << major << "." << minor;
-    if (patch > 0) oss << "." << patch;
+    if (patch > 0 || (major == 3 && minor >= 10)) {
+        oss << "." << patch;
+    }
     if (!prerelease.empty()) oss << prerelease;
+    return oss.str();
+}
+
+// ============================================================
+// BridgeInterpreter
+// ============================================================
+
+std::string BridgeInterpreter::version_string() const {
+    std::ostringstream oss;
+    oss << major << "." << minor << "." << patch << prerelease;
     return oss.str();
 }
 
 // ============================================================
 // InterpreterInfo
 // ============================================================
-std::optional<InterpreterInfo> InterpreterInfo::from_path(
-    const std::filesystem::path& python_exe) {
-    if (!std::filesystem::exists(python_exe)) return std::nullopt;
 
+namespace {
+
+InterpreterInfo info_from_bridge(const BridgeInterpreter& b) {
     InterpreterInfo info;
-    info.path = std::filesystem::absolute(python_exe).string();
+    info.path = b.path;
+    info.version = LegacyPythonVersion{b.major, b.minor, b.patch, b.prerelease};
+    info.implementation = b.implementation;
+    info.arch = b.arch;
+    info.os = b.os;
+    info.prefix = b.prefix;
+    info.site_packages = b.site_packages;
 
-    // Run python to get version info
-    std::string cmd = info.path + R"( -c "
-import sys, sysconfig, platform
-print(sys.version_info.major)
-print(sys.version_info.minor)
-print(sys.version_info.micro)
-print(sys.implementation.name)
-print(platform.machine())
-print(sys.platform)
-print(sys.prefix)
-print(sysconfig.get_path('purelib'))
-" 2>/dev/null)";
-
-    FILE* pipe = popen(cmd.c_str(), "r");
-    if (!pipe) return std::nullopt;
-
-    char buf[1024];
-    std::string output;
-    while (fgets(buf, sizeof(buf), pipe)) output += buf;
-    pclose(pipe);
-
-    std::istringstream iss(output);
-    std::string line;
-    std::vector<std::string> lines;
-    while (std::getline(iss, line)) lines.push_back(line);
-
-    if (lines.size() >= 8) {
-        info.version.major = std::stoull(lines[0]);
-        info.version.minor = std::stoull(lines[1]);
-        info.version.patch = std::stoull(lines[2]);
-        info.implementation = lines[3];
-        info.arch = lines[4];
-        info.os = lines[5];
-        info.prefix = lines[6];
-        info.site_packages = lines[7];
-    }
-
-    // Generate platform tags
-    std::string py_ver = "py" + std::to_string(info.version.major) +
-                         std::to_string(info.version.minor);
+    std::string py_ver = "py" + std::to_string(b.major) + std::to_string(b.minor);
     info.tags.push_back(py_ver);
-    info.tags.push_back("py3");
-    if (info.os == "linux") info.tags.push_back("linux_" + info.arch);
-    else if (info.os == "darwin") info.tags.push_back("macosx_10_9_" + info.arch);
-    else if (info.os == "win32") info.tags.push_back("win_" + info.arch);
+    info.tags.push_back("py" + std::to_string(b.major));
+    if (b.os == "linux") info.tags.push_back("linux_" + b.arch);
+    else if (b.os == "darwin") info.tags.push_back("macosx_11_0_" + b.arch);
+    else if (b.os == "win32") info.tags.push_back("win_" + b.arch);
     info.tags.push_back("any");
-
     return info;
 }
 
+} // namespace
+
+std::optional<InterpreterInfo> InterpreterInfo::from_path(
+    const std::filesystem::path& python_exe) {
+    auto b = bridge::query_interpreter(python_exe);
+    if (!b) return std::nullopt;
+    return info_from_bridge(*b);
+}
+
 std::optional<InterpreterInfo> InterpreterInfo::from_system() {
-    const char* paths[] = {"python3", "python", "/usr/bin/python3", "/usr/local/bin/python3", nullptr};
-    for (const char** p = paths; *p; ++p) {
-        auto info = from_path(*p);
-        if (info) return info;
-    }
-    return std::nullopt;
+    auto b = bridge::find_default_interpreter();
+    if (!b) return std::nullopt;
+    return info_from_bridge(*b);
 }
 
 std::optional<InterpreterInfo> InterpreterInfo::from_virtualenv(
     const std::filesystem::path& venv) {
-    auto py = venv / "bin" / "python3";
-    if (!std::filesystem::exists(py)) py = venv / "bin" / "python";
-    return from_path(py);
+    auto exe = virtualenv_python_executable(venv);
+    if (!exe) return std::nullopt;
+    return from_path(*exe);
 }
 
 std::string InterpreterInfo::to_string() const {
@@ -133,6 +123,7 @@ std::string InterpreterInfo::to_string() const {
 // ============================================================
 // PythonInstallation
 // ============================================================
+
 InterpreterInfo PythonInstallation::to_interpreter_info() const {
     return InterpreterInfo::from_path(executable).value_or(InterpreterInfo{});
 }
@@ -142,43 +133,18 @@ std::string PythonInstallation::to_string() const {
 }
 
 // ============================================================
-// PythonDownload
+// PythonDownloadInfo
 // ============================================================
-std::vector<PythonDownload> PythonDownload::fetch_available() {
-    // In a full implementation, fetch from python.org API
-    std::vector<PythonDownload> downloads;
 
-    // Common versions for x86_64 Linux
-    struct { const char* ver; const char* sha; } versions[] = {
-        {"3.12.3", "a1b2c3d4"},
-        {"3.11.9", "e5f6a7b8"},
-        {"3.10.14", "c9d0e1f2"},
-        {"3.9.19", "a3b4c5d6"},
-        {"3.8.19", "e7f8a9b0"},
-        {"3.13.0", "a0b1c2d3"},
+std::vector<PythonDownloadInfo> PythonDownloadInfo::fetch_available() {
+    std::vector<PythonDownloadInfo> downloads;
+    struct Entry {
+        const char* ver;
     };
-
-    for (auto& v : versions) {
-        auto pv = PythonVersion::parse(v.ver);
-        if (pv) {
-            PythonDownload dl;
-            dl.version = *pv;
-            dl.url = "https://www.python.org/ftp/python/" +
-                     std::string(v.ver) + "/Python-" + v.ver + ".tar.xz";
-            dl.sha256 = v.sha;
-            dl.size = 25000000;
-            dl.arch = "x86_64";
-            dl.os = "linux";
-            dl.kind = "full";
-            downloads.push_back(dl);
-        }
-    }
-    return downloads;
-}
-
-std::vector<PythonDownload> PythonDownload::available_for_platform() {
-    auto all = fetch_available();
-    std::vector<PythonDownload> result;
+    // Версии, доступные в python-build-standalone (uv 0.14.0)
+    const Entry versions[] = {
+        {"3.13.2"}, {"3.12.9"}, {"3.11.11"}, {"3.10.16"}, {"3.9.21"}, {"3.8.20"},
+    };
     std::string arch =
 #if defined(__x86_64__)
         "x86_64";
@@ -187,194 +153,167 @@ std::vector<PythonDownload> PythonDownload::available_for_platform() {
 #else
         "unknown";
 #endif
-
-    for (auto& dl : all) {
-        if (dl.arch == arch) result.push_back(dl);
+    std::string os =
+#if defined(_WIN32)
+        "win32";
+#elif defined(__APPLE__)
+        "darwin";
+#else
+        "linux";
+#endif
+    for (const auto& e : versions) {
+        auto pv = LegacyPythonVersion::parse(e.ver);
+        if (!pv) continue;
+        PythonDownloadInfo dl;
+        dl.version = *pv;
+        dl.url = "https://github.com/astral-sh/python-build-standalone/releases/tag/" +
+                 default_pbs_release_tag();
+        dl.arch = arch;
+        dl.os = os;
+        dl.kind = "install_only";
+        downloads.push_back(std::move(dl));
     }
-    return result;
+    return downloads;
+}
+
+std::vector<PythonDownloadInfo> PythonDownloadInfo::available_for_platform() {
+    return fetch_available();
 }
 
 // ============================================================
-// PythonRequest
+// LegacyPythonRequest
 // ============================================================
-bool PythonRequest::matches(const PythonVersion& ver) const {
-    if (!version_spec) return true;
-    try {
-        auto spec = yv::VersionSpecifier::parse("==" + *version_spec);
-        return spec.contains(yv::Version::parse(ver.to_string()));
-    } catch (...) {
-        return *version_spec == ver.to_string();
+
+bool LegacyPythonRequest::matches(const LegacyPythonVersion& ver) const {
+    if (!version_spec || version_spec->empty()) return true;
+    auto parsed = PythonRequest::parse(*version_spec);
+    PythonVersion pv = PythonVersion::from_components(
+        static_cast<uint8_t>(ver.major),
+        static_cast<uint8_t>(ver.minor),
+        static_cast<uint8_t>(ver.patch));
+    if (parsed.kind() == PythonRequest::Kind::Version) {
+        return parsed.version_request().matches_version(pv);
     }
+    if (parsed.kind() == PythonRequest::Kind::ImplementationVersion) {
+        return parsed.implementation_version().second.matches_version(pv);
+    }
+    return parsed.to_canonical_string() == ver.to_string();
 }
 
-std::string PythonRequest::to_string() const {
+std::string LegacyPythonRequest::to_string() const {
     return version_spec.value_or("any");
 }
 
 // ============================================================
 // PythonManager
 // ============================================================
+
 std::vector<InterpreterInfo> PythonManager::find_all() {
     std::vector<InterpreterInfo> result;
-
-    auto path_pythons = search_path();
-    result.insert(result.end(), path_pythons.begin(), path_pythons.end());
-
-    auto managed = search_managed();
-    result.insert(result.end(), managed.begin(), managed.end());
-
-    auto pyenv = search_pyenv();
-    result.insert(result.end(), pyenv.begin(), pyenv.end());
-
+    for (const auto& b : bridge::find_all_interpreters()) {
+        result.push_back(info_from_bridge(b));
+    }
+    for (const auto& info : search_pyenv()) {
+        bool dup = false;
+        for (const auto& existing : result) {
+            if (existing.path == info.path) { dup = true; break; }
+        }
+        if (!dup) result.push_back(info);
+    }
     return result;
 }
 
-std::optional<InterpreterInfo> PythonManager::find(const PythonRequest& request) {
+std::optional<InterpreterInfo> PythonManager::find(const LegacyPythonRequest& request) {
     auto all = find_all();
-    for (auto& info : all) {
+    for (const auto& info : all) {
         if (request.matches(info.version)) return info;
     }
     return std::nullopt;
 }
 
 std::optional<InterpreterInfo> PythonManager::find_version(const std::string& version) {
-    PythonRequest req{version};
+    LegacyPythonRequest req(version);
     return find(req);
 }
 
 std::vector<PythonInstallation> PythonManager::list_installed() {
     std::vector<PythonInstallation> result;
-    auto root = install_root();
-
-    if (!std::filesystem::exists(root)) return result;
-
-    for (const auto& entry : std::filesystem::directory_iterator(root)) {
-        if (!entry.is_directory()) continue;
-        auto ver = PythonVersion::parse(entry.path().filename().string());
-        if (!ver) continue;
-
-        PythonInstallation inst;
-        inst.version = *ver;
-        inst.path = entry.path().string();
-        inst.executable = (entry.path() / "bin" / "python3").string();
-        inst.implementation = "cpython";
-        inst.arch =
-#if defined(__x86_64__)
-            "x86_64";
-#elif defined(__aarch64__)
-            "aarch64";
-#else
-            "unknown";
-#endif
-        inst.os =
-#ifdef __linux__
-            "linux";
-#elif defined(__APPLE__)
-            "darwin";
-#else
-            "unknown";
-#endif
-        result.push_back(inst);
+    ManagedPythonInstallations reg = ManagedPythonInstallations::from_settings_or_default();
+    for (const auto& inst : reg.find_all()) {
+        PythonInstallation item;
+        const auto& pyv = inst.version();
+        item.version.major = pyv.major();
+        item.version.minor = pyv.minor();
+        item.version.patch = pyv.patch().value_or(0);
+        if (pyv.pre()) item.version.prerelease = pyv.pre()->to_string();
+        item.path = inst.root().string();
+        item.executable = inst.executable().string();
+        item.implementation = inst.implementation();
+        item.arch = inst.key().arch().to_string();
+        item.os = inst.key().os().to_string();
+        result.push_back(std::move(item));
     }
-
     return result;
 }
 
-std::vector<PythonDownload> PythonManager::list_available(bool include_prerelease) {
-    auto all = PythonDownload::available_for_platform();
+std::vector<PythonDownloadInfo> PythonManager::list_available(bool include_prerelease) {
+    auto all = PythonDownloadInfo::available_for_platform();
     if (!include_prerelease) {
         all.erase(std::remove_if(all.begin(), all.end(),
-            [](const PythonDownload& dl) { return !dl.version.prerelease.empty(); }),
+            [](const PythonDownloadInfo& dl) { return !dl.version.prerelease.empty(); }),
             all.end());
     }
     return all;
 }
 
-std::optional<PythonInstallation> PythonManager::download(const PythonDownload& dl) {
-    // In a full implementation, download the Python tarball and verify hash
-    return std::nullopt;  // placeholder
-}
-
-std::optional<PythonInstallation> PythonManager::install(const PythonRequest& request) {
-    // In a full implementation:
-    // 1. Check if already installed
-    // 2. Fetch available versions
-    // 3. Select best match
-    // 4. Download and extract
-    // 5. Configure and build if needed
-    // 6. Register the installation
-
+std::optional<PythonInstallation> PythonManager::install(const LegacyPythonRequest& request) {
     auto installed = list_installed();
-    for (auto& inst : installed) {
+    for (const auto& inst : installed) {
         if (request.matches(inst.version)) return inst;
     }
 
-    return std::nullopt;  // placeholder
+    auto req = PythonRequest::parse(request.to_string());
+    auto dl_req = PythonDownloadRequest::from_request(req);
+    if (!dl_req) return std::nullopt;
+    auto dl_res = ManagedPythonDownload::from_request(*dl_req, PythonInstallMirror::from_env());
+    if (!std::holds_alternative<ManagedPythonDownload>(dl_res)) return std::nullopt;
+
+    auto inst_res = std::get<ManagedPythonDownload>(dl_res).download_and_install(install_root());
+    if (!std::holds_alternative<ManagedPythonInstallation>(inst_res)) return std::nullopt;
+    const auto& inst = std::get<ManagedPythonInstallation>(inst_res);
+
+    PythonInstallation out;
+    const auto& pyv = inst.version();
+    out.version.major = pyv.major();
+    out.version.minor = pyv.minor();
+    out.version.patch = pyv.patch().value_or(0);
+    out.path = inst.root().string();
+    out.executable = inst.executable().string();
+    out.implementation = inst.implementation();
+    out.arch = inst.key().arch().to_string();
+    out.os = inst.key().os().to_string();
+    return out;
 }
 
-bool PythonManager::uninstall(const PythonVersion& version) {
-    auto root = install_root() / version.to_string();
-    if (!std::filesystem::exists(root)) return false;
-    std::error_code ec;
-    std::filesystem::remove_all(root, ec);
-    return !ec;
+bool PythonManager::uninstall(const LegacyPythonVersion& version) {
+    return bridge::remove_managed_installation(install_root().string(), version.to_string());
 }
 
 std::filesystem::path PythonManager::install_root() {
-    const char* home = std::getenv("HOME");
-    if (home) return std::filesystem::path(home) / ".local/share/yv/python";
-    return std::filesystem::path("/tmp/yv-python");
+    return ManagedPythonInstallations::from_settings_or_default().root();
 }
 
 bool PythonManager::pin(const std::string& version,
-                         const std::filesystem::path& project_dir) {
+                        const std::filesystem::path& project_dir) {
     auto pin_path = project_dir / ".python-version";
+    std::error_code ec;
+    if (project_dir != "." && project_dir != "") {
+        std::filesystem::create_directories(project_dir, ec);
+    }
     std::ofstream out(pin_path);
     if (!out.is_open()) return false;
     out << version << "\n";
     return true;
-}
-
-std::vector<InterpreterInfo> PythonManager::search_path() {
-    std::vector<InterpreterInfo> result;
-    const char* path = std::getenv("PATH");
-    if (!path) return result;
-
-    std::string path_str(path);
-    std::istringstream iss(path_str);
-    std::string dir;
-    while (std::getline(iss, dir, ':')) {
-        for (auto name : {"python3", "python"}) {
-            auto exe = std::filesystem::path(dir) / name;
-            if (std::filesystem::exists(exe)) {
-                auto info = InterpreterInfo::from_path(exe);
-                if (info && info->is_valid()) {
-                    // Avoid duplicates by path
-                    bool dup = false;
-                    for (auto& r : result) {
-                        if (r.path == info->path) { dup = true; break; }
-                    }
-                    if (!dup) result.push_back(*info);
-                }
-            }
-        }
-    }
-    return result;
-}
-
-std::vector<InterpreterInfo> PythonManager::search_managed() {
-    std::vector<InterpreterInfo> result;
-    auto root = install_root();
-    if (!std::filesystem::exists(root)) return result;
-
-    for (const auto& entry : std::filesystem::directory_iterator(root)) {
-        if (!entry.is_directory()) continue;
-        auto exe = entry.path() / "bin" / "python3";
-        if (!std::filesystem::exists(exe)) exe = entry.path() / "bin" / "python";
-        auto info = InterpreterInfo::from_path(exe);
-        if (info) result.push_back(*info);
-    }
-    return result;
 }
 
 std::vector<InterpreterInfo> PythonManager::search_pyenv() {
@@ -383,28 +322,22 @@ std::vector<InterpreterInfo> PythonManager::search_pyenv() {
     if (!home) return result;
 
     auto pyenv_root = std::filesystem::path(home) / ".pyenv" / "versions";
-    if (!std::filesystem::exists(pyenv_root)) {
-        const char* pr = std::getenv("PYENV_ROOT");
-        if (pr) pyenv_root = std::filesystem::path(pr) / "versions";
+    if (const char* pr = std::getenv("PYENV_ROOT"); pr && *pr) {
+        pyenv_root = std::filesystem::path(pr) / "versions";
     }
-    if (!std::filesystem::exists(pyenv_root)) return result;
+    std::error_code ec;
+    if (!std::filesystem::is_directory(pyenv_root, ec) || ec) return result;
 
-    for (const auto& entry : std::filesystem::directory_iterator(pyenv_root)) {
-        if (!entry.is_directory()) continue;
+    for (const auto& entry : std::filesystem::directory_iterator(pyenv_root, ec)) {
+        if (ec) break;
+        if (!entry.is_directory(ec) || ec) continue;
         auto exe = entry.path() / "bin" / "python3";
-        if (!std::filesystem::exists(exe)) exe = entry.path() / "bin" / "python";
-        auto info = InterpreterInfo::from_path(exe);
-        if (info) result.push_back(*info);
-    }
-    return result;
-}
-
-std::vector<InterpreterInfo> PythonManager::search_system() {
-    std::vector<InterpreterInfo> result;
-    for (auto path : {"/usr/bin/python3", "/usr/local/bin/python3",
-                      "/opt/homebrew/bin/python3"}) {
-        auto info = InterpreterInfo::from_path(path);
-        if (info) result.push_back(*info);
+        if (!std::filesystem::exists(exe, ec)) exe = entry.path() / "bin" / "python";
+        if (std::filesystem::exists(exe, ec)) {
+            if (auto info = InterpreterInfo::from_path(exe)) {
+                result.push_back(std::move(*info));
+            }
+        }
     }
     return result;
 }
@@ -412,29 +345,29 @@ std::vector<InterpreterInfo> PythonManager::search_system() {
 // ============================================================
 // detail
 // ============================================================
+
 namespace detail {
 
-std::optional<PythonVersion> parse_version_output(const std::string& output) {
-    // Parse "Python 3.12.1\n"
+std::optional<LegacyPythonVersion> parse_version_output(const std::string& output) {
     std::regex re(R"(Python\s+(\d+\.\d+(?:\.\d+)?(?:\w+)?))");
     std::smatch match;
     if (std::regex_search(output, match, re)) {
-        return PythonVersion::parse(match[1].str());
+        return LegacyPythonVersion::parse(match[1].str());
     }
     return std::nullopt;
 }
 
 std::string python_exe_name() {
-#ifdef _WIN32
+#if defined(_WIN32)
     return "python.exe";
 #else
     return "python3";
 #endif
 }
 
-std::string python_lib_name(const PythonVersion& ver) {
+std::string python_lib_name(const LegacyPythonVersion& ver) {
     std::ostringstream oss;
-#ifdef _WIN32
+#if defined(_WIN32)
     oss << "python" << ver.major << ver.minor << ".dll";
 #elif defined(__APPLE__)
     oss << "libpython" << ver.major << "." << ver.minor << ".dylib";

@@ -1,3 +1,5 @@
 add_library(yv_normalize STATIC src/normalize.cpp)
 target_include_directories(yv_normalize PUBLIC include)
-set_target_properties(yv_normalize PROPERTIES CXX_STANDARD 20)
+target_compile_features(yv_normalize PUBLIC cxx_std_20)
+find_package(Threads REQUIRED)
+target_link_libraries(yv_normalize PUBLIC yv_small_str Threads::Threads)

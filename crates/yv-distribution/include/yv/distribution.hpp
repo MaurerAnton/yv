@@ -1,113 +1,101 @@
 #pragma once
-// yv-distribution: Distribution download and build logic
-// C++20 translation of uv-distribution from uv
 
-#include <functional>
-#include <memory>
-#include <optional>
-#include <string>
-#include <string_view>
-#include <vector>
+// yv-distribution: зонтичный заголовок порта uv-distribution 0.14.0 (C++20).
+// Экспортирует модульные подзаголовки:
+//   - yv/distribution/source_dist.hpp       (SourceDistBuilder, BuildSystemSpec, статические метаданные)
+//   - yv/distribution/registry_wheel.hpp    (BuiltWheelIndex, LocalWheel, распаковка в Archive)
+//   - yv/distribution/database.hpp          (DistributionDatabase, BuildHooks, Batch Prefetch)
+// и сохраняет полную обратную совместимость со старым API (DistributionDatabase, DistributionDownloader,
+// PlatformTags, SourceDistResolver, BuildContext, DistError).
 
+#include "yv/distribution/database.hpp"
+#include "yv/distribution/registry_wheel.hpp"
+#include "yv/distribution/source_dist.hpp"
 #include "yv/distribution_types.hpp"
 #include "yv/pep440.hpp"
+
+#include <cstdint>
+#include <filesystem>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <unordered_map>
+#include <vector>
 
 namespace yv::dist {
 
 // ============================================================
-// Distribution database — resolves and caches dist metadata
+// DistributionDownloader — совместимый загрузчик/распаковщик дистрибутивов
+// (без вызова командной оболочки, на базе yv::extract и yv::unix_util::run_subprocess)
 // ============================================================
-class DistributionDatabase {
-public:
-    DistributionDatabase() = default;
 
-    /// Resolve a package name + version/url to a concrete Dist
-    std::optional<Dist> resolve(const std::string& name,
-                                const std::optional<std::string>& version_spec);
-
-    /// Fetch metadata for a package from a registry
-    std::optional<RegistryBuiltDist> fetch_registry_metadata(
-        const std::string& name, const std::string& version, const IndexUrl& index);
-
-    /// Fetch metadata for a direct URL distribution
-    std::optional<DirectUrlBuiltDist> fetch_direct_url_metadata(const std::string& url);
-
-    /// Get the best matching wheel for the current platform
-    std::optional<RegistryBuiltWheel> select_best_wheel(
-        const RegistryBuiltDist& dist, const std::vector<std::string>& platform_tags);
-
-private:
-    // Cache for registry metadata lookups
-    std::unordered_map<std::string, RegistryBuiltDist> metadata_cache_;
-};
-
-// ============================================================
-// Distribution downloader
-// ============================================================
 class DistributionDownloader {
 public:
     DistributionDownloader() = default;
 
-    /// Download a distribution to the cache
+    /// Скачать прямые дистрибутивы в указанный каталог кэша (если передан URL).
     std::optional<std::string> download(const Dist& dist, const std::string& cache_dir);
 
-    /// Build a source distribution into a wheel
+    /// Собрать source distribution в wheel через BuildContext (без вызова shell).
     std::optional<std::string> build_wheel(const SourceDist& sdist,
-                                            const std::string& output_dir,
-                                            const BuildInfo& build_info);
+                                           const std::string& output_dir,
+                                           const BuildInfo& build_info);
 
-    /// Extract a wheel archive
+    /// Распаковать wheel-архив в target_dir через yv::extract::extract_zip.
     std::optional<std::string> extract_wheel(const std::string& wheel_path,
-                                              const std::string& target_dir);
+                                             const std::string& target_dir);
 
 private:
     std::string cache_dir_;
 };
 
 // ============================================================
-// Platform tag compatibility
+// PlatformTags — совместимый фасад над yv::PlatformTags (yv-platform-tags)
 // ============================================================
+
 class PlatformTags {
 public:
     PlatformTags() = default;
 
-    /// Get the platform tags for the current system
+    /// Получить текущие платформенные теги хоста.
     static std::vector<std::string> current();
 
-    /// Check if a wheel filename is compatible with given platform tags
+    /// Проверить совместимость filename wheel с набором платформенных тегов.
     static bool is_compatible(const std::string& wheel_filename,
                               const std::vector<std::string>& tags);
 
-    /// Parse platform tags from a wheel filename
+    /// Разобрать [python, abi, platform] теги из имени wheel-файла.
     static std::vector<std::string> parse_from_filename(const std::string& filename);
 };
 
 // ============================================================
-// Source dist extension resolver
+// SourceDistResolver — определение расширения исходного дистрибутива
 // ============================================================
+
 class SourceDistResolver {
 public:
-    /// Determine the source dist extension from a filename
+    /// Определить расширение sdist по имени файла.
     static std::optional<SourceDistExtension> from_filename(const std::string& filename);
 
-    /// Determine the source dist extension from a URL
+    /// Определить расширение sdist по URL (отбрасывая query/fragment).
     static std::optional<SourceDistExtension> from_url(const std::string& url);
 };
 
 // ============================================================
-// Build context
+// BuildContext — контекст изолированной сборки (без вызова shell)
 // ============================================================
+
 class BuildContext {
 public:
     BuildContext() = default;
 
-    /// Set up a build environment (create temp dir, set up isolation)
+    /// Подготовить временный каталог сборки и выходной каталог.
     bool setup(const std::string& source_dir, const std::string& output_dir);
 
-    /// Run the build backend
+    /// Запустить PEP 517 сборку через yv::virtualenv / python3 без шелл-интерполяции.
     bool run_build(const BuildInfo& info);
 
-    /// Clean up build artifacts
+    /// Удалить временные артефакты сборки.
     void cleanup();
 
     const std::string& output_dir() const { return output_dir_; }
@@ -119,9 +107,10 @@ private:
 };
 
 // ============================================================
-// Distribution error types
+// Ошибки дистрибутивов
 // ============================================================
-enum class DistErrorKind : uint8_t {
+
+enum class DistErrorKind : std::uint8_t {
     NotFound,
     NetworkError,
     HashMismatch,
@@ -136,7 +125,7 @@ public:
     DistError(DistErrorKind kind, const std::string& msg)
         : std::runtime_error(msg), kind_(kind) {}
 
-    DistErrorKind kind() const { return kind_; }
+    DistErrorKind kind() const noexcept { return kind_; }
 
 private:
     DistErrorKind kind_;

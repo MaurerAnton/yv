@@ -201,7 +201,9 @@ void test_039_spec_tilde_match() {
 }
 
 void test_040_spec_tilde_nomatch() {
-    assert(!VersionSpecifier::parse("~=1.2").contains(Version::parse("1.3.0")));
+    // По PEP 440 ~=1.2.0 эквивалентен >=1.2.0, ==1.2.*, а ~=1.2 эквивалентен >=1.2, ==1.*
+    assert(!VersionSpecifier::parse("~=1.2.0").contains(Version::parse("1.3.0")));
+    assert(!VersionSpecifier::parse("~=1.2").contains(Version::parse("2.0.0")));
     std::cout << "  PASS: spec_tilde_nomatch" << std::endl;
 }
 

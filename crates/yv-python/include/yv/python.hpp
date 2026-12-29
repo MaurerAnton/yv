@@ -1,6 +1,13 @@
 #pragma once
-// yv-python: Python interpreter discovery, management, and installation
-// C++20 translation of uv-python from uv
+
+// yv-python: обратно совместимый фасад для управления и обнаружения Python
+// Делегирует в yv_python_interpreter, yv_python_managed и yv_python_discovery.
+
+#include "yv/pep440.hpp"
+#include "yv/python_discovery.hpp"
+#include "yv/python_interpreter.hpp"
+#include "yv/python_managed.hpp"
+#include "yv/python_types.hpp"
 
 #include <chrono>
 #include <cstdlib>
@@ -8,46 +15,60 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <unordered_map>
+#include <utility>
 #include <vector>
-
-#include "yv/pep440.hpp"
 
 namespace yv::python {
 
 // ============================================================
-// Python version
+// Совместимая версия Python (упрощённая обёртка)
 // ============================================================
-struct PythonVersion {
+struct LegacyPythonVersion {
     uint64_t major{0};
     uint64_t minor{0};
     uint64_t patch{0};
-    std::string prerelease;   // e.g., "a5", "rc1"
+    std::string prerelease;   // например, "a5", "rc1"
 
-    static std::optional<PythonVersion> parse(std::string_view s);
+    static std::optional<LegacyPythonVersion> parse(std::string_view s);
     std::string to_string() const;
-    auto operator<=>(const PythonVersion&) const = default;
-    bool operator==(const PythonVersion&) const = default;
+    auto operator<=>(const LegacyPythonVersion&) const = default;
+    bool operator==(const LegacyPythonVersion&) const = default;
 };
 
 // ============================================================
-// Python interpreter info
+// Информация об интерпретаторе (совместимый фасад)
 // ============================================================
-struct InterpreterInfo {
-    std::string path;                // absolute path to python executable
-    PythonVersion version;           // parsed version
-    std::string implementation;      // "cpython", "pypy", etc.
+struct BridgeInterpreter {
+    std::string path;                // абсолютный путь к исполняемому файлу Python
+    uint64_t major{0};
+    uint64_t minor{0};
+    uint64_t patch{0};
+    std::string prerelease;
+    std::string implementation;      // "cpython", "pypy", ...
     std::string arch;                // "x86_64", "aarch64"
-    std::string os;                  // "linux", "darwin", "windows"
+    std::string os;                  // "linux", "darwin", "win32"
     std::string prefix;              // sys.prefix
-    std::string site_packages;       // site-packages path
-    std::vector<std::string> tags;   // platform compatibility tags
+    std::string site_packages;       // каталог purelib / site-packages
+
+    std::string version_string() const;
+    bool is_valid() const { return !path.empty() && major > 0; }
+};
+
+struct InterpreterInfo {
+    std::string path;
+    LegacyPythonVersion version;
+    std::string implementation;
+    std::string arch;
+    std::string os;
+    std::string prefix;
+    std::string site_packages;
+    std::vector<std::string> tags;
 
     static std::optional<InterpreterInfo> from_path(const std::filesystem::path& python_exe);
     static std::optional<InterpreterInfo> from_system();
     static std::optional<InterpreterInfo> from_virtualenv(const std::filesystem::path& venv);
 
-    bool is_valid() const { return !path.empty() && major() > 0; }
+    bool is_valid() const { return !path.empty() && version.major > 0; }
     uint64_t major() const { return version.major; }
     uint64_t minor() const { return version.minor; }
 
@@ -55,13 +76,13 @@ struct InterpreterInfo {
 };
 
 // ============================================================
-// Python installation (managed by yv)
+// Управляемая установка Python (совместимый фасад)
 // ============================================================
 struct PythonInstallation {
-    PythonVersion version;
-    std::string path;              // installation directory
-    std::string executable;        // path to python binary
-    std::string implementation;    // "cpython"
+    LegacyPythonVersion version;
+    std::string path;
+    std::string executable;
+    std::string implementation;
     std::string arch;
     std::string os;
     std::chrono::system_clock::time_point installed_at;
@@ -72,89 +93,91 @@ struct PythonInstallation {
 };
 
 // ============================================================
-// Python download (available versions from python.org)
+// Загрузка Python (совместимый фасад)
 // ============================================================
-struct PythonDownload {
-    PythonVersion version;
+struct PythonDownloadInfo {
+    LegacyPythonVersion version;
     std::string url;
     std::string sha256;
     uint64_t size{0};
     std::string arch;
     std::string os;
-    std::string kind;  // "install_only", "full"
+    std::string kind;
 
-    static std::vector<PythonDownload> fetch_available();
-    static std::vector<PythonDownload> available_for_platform();
+    static std::vector<PythonDownloadInfo> fetch_available();
+    static std::vector<PythonDownloadInfo> available_for_platform();
 };
 
 // ============================================================
-// Python request — what version the user wants
+// Запрос Python (совместимый фасад)
 // ============================================================
-struct PythonRequest {
-    std::optional<std::string> version_spec;  // e.g., "3.12", ">=3.10"
-    std::optional<std::string> implementation; // e.g., "cpython"
+struct LegacyPythonRequest {
+    std::optional<std::string> version_spec;
+    std::optional<std::string> implementation;
     bool prerelease{false};
 
-    bool matches(const PythonVersion& ver) const;
+    explicit LegacyPythonRequest(const std::string& spec = {}) : version_spec(spec) {}
+
+    bool matches(const LegacyPythonVersion& ver) const;
     std::string to_string() const;
 };
 
 // ============================================================
-// Python manager — discovery, download, install, manage
+// Менеджер Python (делегирует в новые крейты)
 // ============================================================
 class PythonManager {
 public:
     PythonManager() = default;
 
-    /// Find all Python interpreters on the system
+    /// Найти все интерпретаторы Python в PATH, управляемых установках и pyenv
     std::vector<InterpreterInfo> find_all();
 
-    /// Find a Python interpreter matching a request
-    std::optional<InterpreterInfo> find(const PythonRequest& request);
+    /// Найти интерпретатор, удовлетворяющий запросу
+    std::optional<InterpreterInfo> find(const LegacyPythonRequest& request);
 
-    /// Find a specific Python version (installed or available)
+    /// Найти конкретную версию Python
     std::optional<InterpreterInfo> find_version(const std::string& version);
 
-    /// List installed Python versions (managed by yv)
+    /// Список управляемых установок
     std::vector<PythonInstallation> list_installed();
 
-    /// List available Python versions for download
-    std::vector<PythonDownload> list_available(bool include_prerelease = false);
+    /// Список доступных для загрузки версий
+    std::vector<PythonDownloadInfo> list_available(bool include_prerelease = false);
 
-    /// Download a Python version
-    std::optional<PythonInstallation> download(const PythonDownload& dl);
+    /// Загрузить и установить выбранную версию
+    std::optional<PythonInstallation> install(const LegacyPythonRequest& request);
 
-    /// Install a Python version (download + extract)
-    std::optional<PythonInstallation> install(const PythonRequest& request);
+    /// Удалить управляемую установку по версии
+    bool uninstall(const LegacyPythonVersion& version);
 
-    /// Uninstall a Python version
-    bool uninstall(const PythonVersion& version);
-
-    /// Get the installation directory for managed Pythons
+    /// Корневой каталог управляемых установок
     static std::filesystem::path install_root();
 
-    /// Pin the current project to a Python version
+    /// Зафиксировать версию Python в .python-version
     bool pin(const std::string& version, const std::filesystem::path& project_dir = ".");
 
 private:
-    std::vector<InterpreterInfo> search_path();
-    std::vector<InterpreterInfo> search_managed();
     std::vector<InterpreterInfo> search_pyenv();
-    std::vector<InterpreterInfo> search_system();
-
-    std::filesystem::path install_dir_;
 };
 
-// ============================================================
-// Helpers
-// ============================================================
 namespace detail {
-    /// Parse Python version from `python3 --version` output
-    std::optional<PythonVersion> parse_version_output(const std::string& output);
-    /// Get platform-specific executable name
+    std::optional<LegacyPythonVersion> parse_version_output(const std::string& output);
     std::string python_exe_name();
-    /// Get platform-specific shared library name
-    std::string python_lib_name(const PythonVersion& ver);
+    std::string python_lib_name(const LegacyPythonVersion& ver);
 }
+
+// ============================================================
+// Внутренний мост к новым крейтам (реализация в src/bridge.cpp)
+// ============================================================
+namespace bridge {
+    BridgeInterpreter to_bridge(const Interpreter& interp);
+    std::optional<BridgeInterpreter> query_interpreter(const std::filesystem::path& exe);
+    std::optional<BridgeInterpreter> find_default_interpreter();
+    std::vector<BridgeInterpreter> find_all_interpreters();
+    std::optional<BridgeInterpreter> discover_python(const std::string& version_spec);
+    std::vector<std::pair<std::string, std::string>> list_managed_installations(
+        const std::string& root = "");
+    bool remove_managed_installation(const std::string& root, const std::string& dir_name);
+} // namespace bridge
 
 } // namespace yv::python

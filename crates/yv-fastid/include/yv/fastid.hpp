@@ -1,58 +1,68 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
+#include <functional>
+#include <optional>
+#include <ostream>
+#include <random>
 #include <string>
 #include <string_view>
-#include <random>
-#include <algorithm>
-#include <optional>
-#include <functional>
-#include <ostream>
 
 namespace yv {
 
-/// A unique identifier: 16 characters drawn from a 64-character alphabet.
-/// Provides 96 bits of entropy (16 chars × 6 bits/char).
+/// Уникальный идентификатор: 16 символов из 64-символьного алфавита (96 бит энтропии).
+/// Совместимость с crates/uv-fastid.
 class Id {
 public:
-    /// The 64-character alphabet used for ID generation.
+    /// 64-символьный алфавит (nanoid).
     static constexpr std::string_view alphabet() {
         return "_-0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
     }
 
-    /// Generate an Id using std::random_device + std::mt19937 (cryptographically seeded).
+    /// Сгенерировать Id с криптостойким затравленным RNG.
     static Id generate();
 
-    /// Parse an Id from a string. Returns std::nullopt if the string is invalid
-    /// (wrong length or contains characters not in the alphabet).
+    /// Алиас для соответствия upstream uv_fastid::Id::secure().
+    static Id secure() { return generate(); }
+
+    /// Разобрать Id из строки. Возвращает std::nullopt при неверной длине или алфавите.
     static std::optional<Id> from_string(std::string_view s);
 
-    /// Construct an empty (all-underscore) Id.
+    /// Алиас для соответствия upstream FromStr.
+    static std::optional<Id> from_str(std::string_view s) { return from_string(s); }
+
+    /// Сконструировать пустой Id (все подчёркивания).
     Id() noexcept : data_(init_empty()) {}
 
-    /// String view of the ID.
+    /// Проверить, является ли строка валидным Id.
+    static bool is_valid(std::string_view s) {
+        return from_string(s).has_value();
+    }
+
+    /// Представление как string_view.
     std::string_view str() const noexcept {
         return std::string_view(data_.data(), data_.size());
     }
 
-    /// Conversion to std::string.
+    /// Преобразование в std::string.
     std::string to_string() const {
         return std::string(data_.begin(), data_.end());
     }
 
-    /// Implicit conversion to std::string.
+    /// Неявное преобразование в std::string.
     operator std::string() const {
         return to_string();
     }
 
-    /// Raw char array access.
+    /// Доступ к сырому массиву символов.
     const std::array<char, 16>& bytes() const noexcept { return data_; }
 
-    /// Size: always 16.
+    /// Размер: всегда 16.
     static constexpr std::size_t size() noexcept { return 16; }
 
-    /// Comparison operators.
+    /// Операторы сравнения.
     auto operator<=>(const Id&) const = default;
 
 private:
@@ -62,7 +72,7 @@ private:
         return arr;
     }
 
-    /// Reduce 16 random bytes to 16 characters from the alphabet.
+    /// Преобразовать 16 случайных байт в 16 символов алфавита.
     static std::array<char, 16> reduce(const std::array<uint8_t, 16>& raw);
 
     explicit Id(std::array<char, 16> data) noexcept : data_(data) {}
@@ -70,7 +80,7 @@ private:
     std::array<char, 16> data_;
 };
 
-/// Stream output.
+/// Вывод в поток.
 inline std::ostream& operator<<(std::ostream& os, const Id& id) {
     os << id.str();
     return os;
@@ -78,7 +88,6 @@ inline std::ostream& operator<<(std::ostream& os, const Id& id) {
 
 } // namespace yv
 
-// std::hash specialization for Id
 template <>
 struct std::hash<yv::Id> {
     std::size_t operator()(const yv::Id& id) const noexcept {

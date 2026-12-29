@@ -1,4 +1,6 @@
 #pragma once
+
+#include <condition_variable>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -8,10 +10,11 @@
 #include <string>
 #include <type_traits>
 #include <unordered_map>
+#include <utility>
 
 namespace yv {
 
-/// Thrown when attempting to wait on a key that was never registered.
+/// Исключение при попытке ожидания незарегистрированной задачи.
 template <typename K>
 class UnregisteredTask : public std::runtime_error {
 public:
@@ -27,7 +30,7 @@ private:
 
 namespace detail {
 
-/// Per-entry state: either waiting (with a condition variable) or filled (with value).
+/// Состояние одной записи: ожидание (condition_variable) или заполненное значение.
 template <typename V>
 struct OnceEntry {
     std::mutex mtx;
@@ -37,7 +40,6 @@ struct OnceEntry {
 
     OnceEntry() = default;
 
-    // Set the value and notify all waiters
     void fill(V v) {
         {
             std::lock_guard<std::mutex> lk(mtx);
@@ -47,16 +49,14 @@ struct OnceEntry {
         cv.notify_all();
     }
 
-    // Block until the value is ready, then return it
     V wait_for_value() {
         std::unique_lock<std::mutex> lk(mtx);
         cv.wait(lk, [this] { return ready; });
         return *value;
     }
 
-    // Try to get the value without blocking
-    std::optional<V> try_get() {
-        std::lock_guard<std::mutex> lk(mtx);
+    std::optional<V> try_get() const {
+        std::lock_guard<std::mutex> lk(const_cast<std::mutex&>(mtx));
         if (ready) {
             return value;
         }
@@ -66,36 +66,26 @@ struct OnceEntry {
 
 } // namespace detail
 
-/// A concurrent map that runs tasks only once and memoizes results.
-///
-/// When multiple callers attempt the same key in parallel, only one runs the task;
-/// the others block until the result is available.
-///
-/// K must be hashable, equality-comparable, and copyable.
-/// V must be copyable (returned by value from get/wait).
+/// Конкурентная карта, выполняющая задачу один раз с мемоизацией результата (аналог uv-once-map).
 template <typename K, typename V>
 class ConcurrentOnceMap {
 public:
     ConcurrentOnceMap() = default;
 
-    /// Register intent to start a job for `key`.
-    ///
-    /// Returns true if you should start the job and call done() afterwards.
-    /// Returns false if the job is already registered/in-progress; call wait() instead.
+    /// Зарегистрировать намерение выполнить задачу для `key`.
     bool register_key(const K& key) {
         std::unique_lock<std::shared_mutex> lock(mutex_);
-        if (map_.contains(key)) {
+        if (map_.find(key) != map_.end()) {
             return false;
         }
         map_[key] = std::make_shared<detail::OnceEntry<V>>();
         return true;
     }
 
-    /// Register intent to start a job, or wait for its result if already started.
-    ///
-    /// Returns std::nullopt if the job needs to be started (caller must call done()).
-    /// Returns the cached value if already computed.
-    /// Blocks if the job is in progress.
+    /// Алиас upstream OnceMap::register.
+    bool register_entry_key(const K& key) { return register_key(key); }
+
+    /// Зарегистрировать задачу или дождаться результата, если она уже запущена.
     std::optional<V> register_or_wait(const K& key) {
         std::shared_ptr<detail::OnceEntry<V>> entry;
 
@@ -104,25 +94,20 @@ public:
             auto it = map_.find(key);
             if (it != map_.end()) {
                 entry = it->second;
-                // Fast path: check if already filled (without extra wait)
                 auto maybe_val = entry->try_get();
                 if (maybe_val.has_value()) {
                     return maybe_val;
                 }
-                // Fall through to wait below
             } else {
-                // Insert a waiting entry — caller must call done()
                 map_[key] = std::make_shared<detail::OnceEntry<V>>();
                 return std::nullopt;
             }
         }
 
-        // Wait for the entry to be filled.
-        // The entry's condition_variable will wake us when done() is called.
         return entry->wait_for_value();
     }
 
-    /// Submit the result of a job previously registered with register_key().
+    /// Завершить задачу и записать результат.
     void done(const K& key, V value) {
         std::shared_ptr<detail::OnceEntry<V>> entry;
 
@@ -130,7 +115,6 @@ public:
             std::unique_lock<std::shared_mutex> lock(mutex_);
             auto it = map_.find(key);
             if (it == map_.end()) {
-                // Key was never registered — create entry and fill anyway
                 entry = std::make_shared<detail::OnceEntry<V>>();
                 map_[key] = entry;
             } else {
@@ -141,10 +125,7 @@ public:
         entry->fill(std::move(value));
     }
 
-    /// Wait for the result of a job that is (or will be) running.
-    ///
-    /// Throws UnregisteredTask<K> if the key was never registered and done()
-    /// is never called. Blocks until done() is called.
+    /// Дождаться результата (блокирующий).
     V wait(const K& key) {
         auto result = register_or_wait(key);
         if (result.has_value()) {
@@ -153,7 +134,7 @@ public:
         throw UnregisteredTask<K>(key);
     }
 
-    /// Return the result of a previous job, if already completed.
+    /// Получить результат уже завершённой задачи, если есть.
     std::optional<V> get(const K& key) const {
         std::shared_lock<std::shared_mutex> lock(mutex_);
         auto it = map_.find(key);
@@ -163,7 +144,7 @@ public:
         return it->second->try_get();
     }
 
-    /// Remove and return the result of a previous job, if any.
+    /// Удалить и вернуть результат задачи, если присутствует.
     std::optional<V> remove(const K& key) {
         std::unique_lock<std::shared_mutex> lock(mutex_);
         auto it = map_.find(key);
@@ -176,9 +157,19 @@ public:
         return result;
     }
 
+    /// Проверить наличие записи в карте (аналог RegisteredOnceMap::get_registered).
+    bool contains(const K& key) const {
+        std::shared_lock<std::shared_mutex> lock(mutex_);
+        return map_.find(key) != map_.end();
+    }
+
 private:
     mutable std::shared_mutex mutex_;
     std::unordered_map<K, std::shared_ptr<detail::OnceEntry<V>>> map_;
 };
+
+/// Псевдоним для совместимости с uv_once_map::OnceMap.
+template <typename K, typename V>
+using OnceMap = ConcurrentOnceMap<K, V>;
 
 } // namespace yv

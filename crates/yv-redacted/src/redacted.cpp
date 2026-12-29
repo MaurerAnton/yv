@@ -1,6 +1,7 @@
 #include "yv/redacted.hpp"
 
 #include <cctype>
+#include <cstdio>
 #include <cstdlib>
 #include <sstream>
 #include <stdexcept>
@@ -11,17 +12,20 @@
 
 namespace yv {
 
-// ── Sensitive query parameters ────────────────────────────────────────────
+// ── Sensitive query parameters (full parity with uv-redacted) ─────────────
 
 static constexpr std::string_view SENSITIVE_QUERY_PARAMETERS[] = {
+    "sig",
+    "Signature",
     "X-Amz-Credential",
     "X-Amz-Security-Token",
     "X-Amz-Signature",
+    "X-Goog-Credential",
+    "X-Goog-Signature",
 };
 
 static bool is_sensitive_query_parameter(std::string_view key) {
     for (auto sensitive : SENSITIVE_QUERY_PARAMETERS) {
-        // Case-insensitive comparison
         if (key.size() == sensitive.size()) {
             bool match = true;
             for (std::size_t i = 0; i < key.size(); ++i) {
@@ -37,22 +41,37 @@ static bool is_sensitive_query_parameter(std::string_view key) {
     return false;
 }
 
-// ── URL percent-decoding helper ───────────────────────────────────────────
+// ── Helpers ───────────────────────────────────────────────────────────────
 
-static std::string percent_decode(std::string_view s) {
+static std::string to_ascii_lower(std::string_view s) {
+    std::string out;
+    out.reserve(s.size());
+    for (char c : s) {
+        out.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+    }
+    return out;
+}
+
+static int hex_val(char c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
+
+static std::string percent_decode_impl(std::string_view s, bool plus_as_space) {
     std::string result;
     result.reserve(s.size());
     for (std::size_t i = 0; i < s.size(); ++i) {
         if (s[i] == '%' && i + 2 < s.size()) {
-            char hex[3] = {s[i + 1], s[i + 2], '\0'};
-            char* end = nullptr;
-            long val = std::strtol(hex, &end, 16);
-            if (end == hex + 2) {
-                result.push_back(static_cast<char>(val));
+            int hi = hex_val(s[i + 1]);
+            int lo = hex_val(s[i + 2]);
+            if (hi >= 0 && lo >= 0) {
+                result.push_back(static_cast<char>((hi << 4) | lo));
                 i += 2;
                 continue;
             }
-        } else if (s[i] == '+') {
+        } else if (plus_as_space && s[i] == '+') {
             result.push_back(' ');
             continue;
         }
@@ -61,26 +80,107 @@ static std::string percent_decode(std::string_view s) {
     return result;
 }
 
-// ── URL percent-encoding helper ───────────────────────────────────────────
+static std::string percent_decode_path(std::string_view s) {
+    return percent_decode_impl(s, false);
+}
 
-static std::string percent_encode(std::string_view s) {
+static std::string form_decode(std::string_view s) {
+    return percent_decode_impl(s, true);
+}
+
+static std::string percent_encode_generic(std::string_view s) {
+    static constexpr char kHex[] = "0123456789ABCDEF";
     std::string result;
     result.reserve(s.size());
-    for (char c : s) {
+    for (unsigned char c : s) {
         if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
             (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' || c == '~') {
-            result.push_back(c);
+            result.push_back(static_cast<char>(c));
         } else {
             result.push_back('%');
-            char buf[3];
-            std::snprintf(buf, sizeof(buf), "%02X", static_cast<unsigned char>(c));
-            result.append(buf);
+            result.push_back(kHex[c >> 4]);
+            result.push_back(kHex[c & 0x0F]);
         }
     }
     return result;
 }
 
-// ── credential-like pattern detection ─────────────────────────────────────
+static std::string form_encode(std::string_view s) {
+    static constexpr char kHex[] = "0123456789ABCDEF";
+    std::string result;
+    result.reserve(s.size());
+    for (unsigned char c : s) {
+        if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+            (c >= '0' && c <= '9') || c == '*' || c == '-' || c == '.' || c == '_') {
+            result.push_back(static_cast<char>(c));
+        } else if (c == ' ') {
+            result.push_back('+');
+        } else {
+            result.push_back('%');
+            result.push_back(kHex[c >> 4]);
+            result.push_back(kHex[c & 0x0F]);
+        }
+    }
+    return result;
+}
+
+/// Percent-encode a URL path component (preserving '/' if preserve_slash=true).
+static std::string encode_path_component(std::string_view s, bool preserve_slash) {
+    static constexpr char kHex[] = "0123456789ABCDEF";
+    std::string out;
+    out.reserve(s.size());
+    for (unsigned char c : s) {
+        if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+            (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' || c == '~' ||
+            c == '!' || c == '$' || c == '&' || c == '\'' || c == '(' || c == ')' ||
+            c == '*' || c == '+' || c == ',' || c == ';' || c == '=' || c == ':' || c == '@' ||
+            (preserve_slash && c == '/')) {
+            out.push_back(static_cast<char>(c));
+        } else {
+            out.push_back('%');
+            out.push_back(kHex[c >> 4]);
+            out.push_back(kHex[c & 0x0F]);
+        }
+    }
+    return out;
+}
+
+static std::string encode_userinfo_component(std::string_view s) {
+    static constexpr char kHex[] = "0123456789ABCDEF";
+    std::string out;
+    out.reserve(s.size());
+    for (unsigned char c : s) {
+        if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+            (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' || c == '~' ||
+            c == '!' || c == '$' || c == '&' || c == '\'' || c == '(' || c == ')' ||
+            c == '*' || c == '+' || c == ',' || c == ';' || c == '=' || c == ':' || c == '%') {
+            out.push_back(static_cast<char>(c));
+        } else {
+            out.push_back('%');
+            out.push_back(kHex[c >> 4]);
+            out.push_back(kHex[c & 0x0F]);
+        }
+    }
+    return out;
+}
+
+static std::string encode_fragment_component(std::string_view s) {
+    static constexpr char kHex[] = "0123456789ABCDEF";
+    std::string out;
+    out.reserve(s.size());
+    for (unsigned char c : s) {
+        if (c <= 0x20 || c == '"' || c == '<' || c == '>' || c == '`' || c >= 0x7F) {
+            out.push_back('%');
+            out.push_back(kHex[c >> 4]);
+            out.push_back(kHex[c & 0x0F]);
+        } else {
+            out.push_back(static_cast<char>(c));
+        }
+    }
+    return out;
+}
+
+// ── credential-like pattern detection (identical to uv-redacted) ──────────
 
 bool has_credential_like_pattern(std::string_view s) {
     std::size_t pos = 0;
@@ -89,12 +189,11 @@ bool has_credential_like_pattern(std::string_view s) {
         if (colon_pos == std::string_view::npos) break;
 
         std::string_view after = s.substr(colon_pos + 1);
-        // If the colon is followed by "//", consider it a URL scheme and skip.
+        // Colons followed by "//" indicate a URL scheme (e.g., nested proxy URL).
         if (after.starts_with("//")) {
             pos = colon_pos + 1;
             continue;
         }
-        // Check if there's an @ after this colon.
         if (after.find('@') != std::string_view::npos) {
             return true;
         }
@@ -103,409 +202,980 @@ bool has_credential_like_pattern(std::string_view s) {
     return false;
 }
 
-// ── URL parser helper ─────────────────────────────────────────────────────
+// ── Scheme / Host / Path helpers ──────────────────────────────────────────
 
-struct ParsedUrl {
-    std::string scheme;
-    std::string authority_part; // "user:pass@host:port"
-    std::string userinfo;
-    std::string host;
-    std::string port_str;
-    std::string path;
-    std::string query;
-    std::string fragment;
-
-    bool has_authority = false;
-    bool cannot_be_a_base = false;
-};
-
-static bool is_ssh_git_username(const ParsedUrl& p) {
-    if (p.userinfo != "git") return false;
-    // Check for "git" username with no password in ssh schemes
-    if (p.scheme == "ssh" || p.scheme == "git+ssh") return true;
-    return false;
+static bool is_valid_scheme_char(char c, bool first) {
+    unsigned char uc = static_cast<unsigned char>(c);
+    if (first) return std::isalpha(uc) != 0;
+    return std::isalnum(uc) != 0 || c == '+' || c == '-' || c == '.';
 }
 
-// Parse a URL string. This is a simplified parser that handles the cases
-// needed for credential/query redaction.
-static ParsedUrl parse_url(std::string_view input) {
-    ParsedUrl result;
-    std::string_view remaining = input;
+static bool is_special_scheme(std::string_view scheme) {
+    return scheme == "http" || scheme == "https" || scheme == "ws" || scheme == "wss" ||
+           scheme == "ftp" || scheme == "file";
+}
 
-    // 1. Scheme: find "://" or ":"
-    auto scheme_end = remaining.find("://");
-    if (scheme_end != std::string_view::npos) {
-        result.scheme = remaining.substr(0, scheme_end);
-        remaining = remaining.substr(scheme_end + 3);
-        result.has_authority = true;
-    } else {
-        // Check for schemes like "mailto:", "c:", "file:"
-        auto colon = remaining.find(':');
-        if (colon != std::string_view::npos && colon < remaining.find('/')) {
-            result.scheme = remaining.substr(0, colon);
-            remaining = remaining.substr(colon + 1);
-            if (result.scheme == "mailto") {
-                result.cannot_be_a_base = true;
-            }
-        }
+static bool is_ssh_git_username(const DisplaySafeUrl::Parts& p) {
+    if (p.scheme != "ssh" && p.scheme != "git+ssh" && p.scheme != "git+https") return false;
+    if (p.username.value_or("") != "git") return false;
+    if (p.password.has_value()) return false;
+    return true;
+}
+
+/// Remove dot-segments from a hierarchical path per RFC 3986 §5.2.4.
+static std::string remove_dot_segments(std::string_view input) {
+    if (input.empty()) return {};
+    std::vector<std::string> output;
+    bool leading_slash = (input.front() == '/');
+    std::string_view work = input;
+    if (leading_slash) work.remove_prefix(1);
+
+    bool trailing_slash = false;
+    if (work.empty()) {
+        // Input was "/"
+        return "/";
     }
 
-    // 2. Authority: everything before '/', '?', '#' (if we have authority)
-    if (result.has_authority && !result.cannot_be_a_base) {
-        auto auth_end = remaining.find_first_of("/?#");
-        std::string_view authority;
-        if (auth_end == std::string_view::npos) {
-            authority = remaining;
-            remaining = "";
+    std::size_t pos = 0;
+    while (pos <= work.size()) {
+        auto slash = work.find('/', pos);
+        bool last = (slash == std::string_view::npos);
+        std::string_view seg = last ? work.substr(pos) : work.substr(pos, slash - pos);
+
+        if (seg == ".") {
+            if (last) trailing_slash = true;
+        } else if (seg == "..") {
+            if (!output.empty()) output.pop_back();
+            if (last) trailing_slash = true;
         } else {
-            authority = remaining.substr(0, auth_end);
-            remaining = remaining.substr(auth_end);
+            output.emplace_back(seg);
+            if (last && seg.empty()) trailing_slash = true;
         }
 
-        result.authority_part = std::string(authority);
-
-        // Split userinfo@host:port
-        auto at_pos = authority.rfind('@');
-        if (at_pos != std::string_view::npos) {
-            result.userinfo = std::string(authority.substr(0, at_pos));
-            authority = authority.substr(at_pos + 1);
-        }
-
-        // host:port
-        auto colon_pos = authority.rfind(':');
-        // Check for IPv6 [...] address
-        if (authority.starts_with('[')) {
-            auto bracket_end = authority.find(']');
-            if (bracket_end != std::string_view::npos) {
-                result.host = std::string(authority.substr(1, bracket_end - 1));
-                std::string_view after_bracket = authority.substr(bracket_end + 1);
-                if (after_bracket.starts_with(':')) {
-                    result.port_str = std::string(after_bracket.substr(1));
-                }
-            } else {
-                result.host = std::string(authority);
-            }
-        } else if (colon_pos != std::string_view::npos) {
-            result.host = std::string(authority.substr(0, colon_pos));
-            result.port_str = std::string(authority.substr(colon_pos + 1));
-        } else {
-            result.host = std::string(authority);
-        }
-    } else if (!result.cannot_be_a_base) {
-        // No authority, remaining is path+query+fragment
+        if (last) break;
+        pos = slash + 1;
     }
 
-    // 3. Path: everything before '?' or '#'
-    if (!remaining.empty() && remaining[0] == '/') {
-        auto path_end = remaining.find_first_of("?#");
-        if (path_end == std::string_view::npos) {
-            result.path = std::string(remaining);
-            remaining = "";
-        } else {
-            result.path = std::string(remaining.substr(0, path_end));
-            remaining = remaining.substr(path_end);
-        }
-    } else if (!remaining.empty() && remaining[0] != '?' && remaining[0] != '#') {
-        // Path without leading slash on non-authority URLs
-        auto path_end = remaining.find_first_of("?#");
-        if (path_end == std::string_view::npos) {
-            result.path = std::string(remaining);
-            remaining = "";
-        } else {
-            result.path = std::string(remaining.substr(0, path_end));
-            remaining = remaining.substr(path_end);
-        }
+    std::string result;
+    if (leading_slash) result.push_back('/');
+    for (std::size_t i = 0; i < output.size(); ++i) {
+        if (i > 0) result.push_back('/');
+        result += output[i];
     }
-
-    // 4. Query: after '?', before '#'
-    if (!remaining.empty() && remaining[0] == '?') {
-        remaining = remaining.substr(1);
-        auto query_end = remaining.find('#');
-        if (query_end == std::string_view::npos) {
-            result.query = std::string(remaining);
-            remaining = "";
-        } else {
-            result.query = std::string(remaining.substr(0, query_end));
-            remaining = remaining.substr(query_end);
-        }
+    if (trailing_slash && (result.empty() || result.back() != '/')) {
+        result.push_back('/');
     }
-
-    // 5. Fragment: after '#'
-    if (!remaining.empty() && remaining[0] == '#') {
-        result.fragment = std::string(remaining.substr(1));
-    }
-
     return result;
 }
 
-// Parse query string into key-value pairs (percent-decoded)
-static std::vector<std::pair<std::string, std::string>> parse_query_pairs(std::string_view query) {
-    std::vector<std::pair<std::string, std::string>> pairs;
-    if (query.empty()) return pairs;
-
-    std::size_t pos = 0;
-    while (pos < query.size()) {
-        auto amp = query.find('&', pos);
-        std::string_view pair = (amp == std::string_view::npos)
-            ? query.substr(pos)
-            : query.substr(pos, amp - pos);
-
-        auto eq = pair.find('=');
-        std::string key, value;
-        if (eq == std::string_view::npos) {
-            key = percent_decode(pair);
-        } else {
-            key = percent_decode(pair.substr(0, eq));
-            value = percent_decode(pair.substr(eq + 1));
+/// Validate IPv4 address strictly (four decimal octets 0-255).
+static bool is_valid_ipv4(std::string_view host) {
+    int parts = 0;
+    std::size_t i = 0;
+    while (i < host.size()) {
+        int val = 0;
+        int digits = 0;
+        while (i < host.size() && std::isdigit(static_cast<unsigned char>(host[i]))) {
+            val = val * 10 + (host[i] - '0');
+            if (++digits > 3 || val > 255) return false;
+            ++i;
         }
-        pairs.emplace_back(std::move(key), std::move(value));
-
-        if (amp == std::string_view::npos) break;
-        pos = amp + 1;
+        if (digits == 0) return false;
+        ++parts;
+        if (i < host.size()) {
+            if (host[i] != '.') return false;
+            ++i;
+            if (i == host.size()) return false;
+        }
     }
-
-    return pairs;
+    return parts == 4;
 }
 
-// ── DisplaySafeUrl implementation ─────────────────────────────────────────
-
-DisplaySafeUrl DisplaySafeUrl::parse(std::string_view input) {
-    auto parsed = parse_url(input);
-
-    // Reject ambiguous credentials
-    if (parsed.scheme != "file" && parsed.userinfo.empty()) {
-        // Check if path or fragment has credential-like pattern
-        bool path_has = has_credential_like_pattern(parsed.path);
-        bool frag_has = has_credential_like_pattern(parsed.fragment);
-
-        if (path_has || frag_has) {
-            // Build redacted error message
-            auto colon_pos = std::string_view(input).find(':');
-            auto at_pos = std::string_view(input).rfind('@');
-
-            std::string redacted;
-            if (colon_pos != std::string_view::npos && at_pos != std::string_view::npos) {
-                redacted = std::string(input.substr(0, colon_pos + 1)) + "***" + std::string(input.substr(at_pos));
-            } else {
-                redacted = std::string(input);
+static bool is_valid_ipv6_inner(std::string_view s) {
+    if (s.empty()) return false;
+    int groups = 0;
+    bool seen_double_colon = false;
+    std::size_t i = 0;
+    while (i < s.size()) {
+        if (s[i] == ':') {
+            if (seen_double_colon) return false;
+            seen_double_colon = true;
+            ++i;
+            if (i < s.size() && s[i] == ':') return false;
+            continue;
+        }
+        // Check for embedded IPv4 at end
+        if (s.substr(i).find('.') != std::string_view::npos) {
+            if (!is_valid_ipv4(s.substr(i))) return false;
+            groups += 2;
+            break;
+        }
+        int hex_digits = 0;
+        while (i < s.size() && std::isxdigit(static_cast<unsigned char>(s[i]))) {
+            ++hex_digits;
+            ++i;
+        }
+        if (hex_digits == 0 || hex_digits > 4) return false;
+        ++groups;
+        if (i < s.size()) {
+            if (s[i] != ':') return false;
+            ++i;
+            if (i < s.size() && s[i] == ':') {
+                if (seen_double_colon) return false;
+                seen_double_colon = true;
+                ++i;
             }
+        }
+    }
+    return seen_double_colon ? (groups <= 7) : (groups == 8);
+}
 
-            throw DisplaySafeUrlError(
-                "ambiguous user/pass authority in URL (not percent-encoded?): " + redacted,
-                DisplaySafeUrlErrorKind::AmbiguousAuthority);
+// ── DisplaySafeUrl::parse_parts ───────────────────────────────────────────
+
+DisplaySafeUrl::Parts DisplaySafeUrl::parse_parts(std::string_view input) {
+    Parts parts;
+
+    // Trim ASCII leading/trailing whitespace and remove tabs/newlines per WHATWG basic trimming.
+    while (!input.empty() && static_cast<unsigned char>(input.front()) <= 0x20) input.remove_prefix(1);
+    while (!input.empty() && static_cast<unsigned char>(input.back()) <= 0x20) input.remove_suffix(1);
+
+    // 1. Scheme
+    auto colon = input.find(':');
+    if (colon == std::string_view::npos || colon == 0) {
+        throw DisplaySafeUrlError("relative URL without a base", DisplaySafeUrlErrorKind::RelativeUrlWithoutBase);
+    }
+    for (std::size_t i = 0; i <= colon; ++i) {
+        char c = input[i];
+        if (i == colon) {
+            if (!is_valid_scheme_char(c, i == 0)) {
+                throw DisplaySafeUrlError("relative URL without a base", DisplaySafeUrlErrorKind::RelativeUrlWithoutBase);
+            }
+            break;
+        }
+        if (!is_valid_scheme_char(c, i == 0)) {
+            throw DisplaySafeUrlError("relative URL without a base", DisplaySafeUrlErrorKind::RelativeUrlWithoutBase);
+        }
+    }
+    parts.scheme = to_ascii_lower(input.substr(0, colon));
+    std::string_view rest = input.substr(colon + 1);
+
+    // Special handling for "file" scheme: normalize file://host/path or file:/path or file:path
+    bool special = is_special_scheme(parts.scheme);
+    bool starts_slashes = rest.starts_with("//");
+
+    if (parts.scheme == "file") {
+        parts.has_authority = true;
+        if (starts_slashes) {
+            rest.remove_prefix(2);
+            // Authority ends at first '/', '?', '#'
+            auto auth_end = rest.find_first_of("/?#\\");
+            std::string_view auth = (auth_end == std::string_view::npos) ? rest : rest.substr(0, auth_end);
+            if (!auth.empty()) {
+                parts.host = to_ascii_lower(auth);
+            } else {
+                parts.host = std::nullopt;
+            }
+            rest = (auth_end == std::string_view::npos) ? std::string_view{} : rest.substr(auth_end);
+        } else {
+            parts.host = std::nullopt;
+        }
+        // Normalize Windows drive letter in file path (c:/...)
+        if (rest.size() >= 2 && std::isalpha(static_cast<unsigned char>(rest[0])) && rest[1] == ':') {
+            if (rest.size() == 2 || rest[2] == '/') {
+                char drive = static_cast<char>(std::tolower(static_cast<unsigned char>(rest[0])));
+                parts.path = std::string(1, drive) + std::string(rest.substr(1));
+                rest = {};
+                // Re-parse query/fragment from path if any
+                auto q = parts.path.find('?');
+                auto h = parts.path.find('#');
+                if (q != std::string::npos || h != std::string::npos) {
+                    // handled below by splitting
+                }
+            }
+        }
+    } else if (starts_slashes) {
+        parts.has_authority = true;
+        rest.remove_prefix(2);
+
+        // Authority spans until '/', '?', '#'
+        auto auth_end = rest.find_first_of("/?#");
+        std::string_view authority = (auth_end == std::string_view::npos) ? rest : rest.substr(0, auth_end);
+        rest = (auth_end == std::string_view::npos) ? std::string_view{} : rest.substr(auth_end);
+
+        // Split userinfo@hostport
+        auto at_pos = authority.rfind('@');
+        if (at_pos != std::string_view::npos) {
+            std::string_view userinfo = authority.substr(0, at_pos);
+            authority = authority.substr(at_pos + 1);
+            auto uc = userinfo.find(':');
+            if (uc == std::string_view::npos) {
+                parts.username = std::string(userinfo);
+            } else {
+                parts.username = std::string(userinfo.substr(0, uc));
+                parts.password = std::string(userinfo.substr(uc + 1));
+            }
+        }
+
+        // Split host:port
+        if (authority.empty()) {
+            if (special || parts.scheme == "git+https" || parts.scheme == "git+http") {
+                throw DisplaySafeUrlError("empty host", DisplaySafeUrlErrorKind::EmptyHost);
+            }
+        } else if (authority.front() == '[') {
+            // IPv6 literal
+            auto rb = authority.find(']');
+            if (rb == std::string_view::npos) {
+                throw DisplaySafeUrlError("invalid IPv6 address", DisplaySafeUrlErrorKind::InvalidIpv6Address);
+            }
+            std::string_view inner = authority.substr(1, rb - 1);
+            if (!is_valid_ipv6_inner(inner)) {
+                throw DisplaySafeUrlError("invalid IPv6 address", DisplaySafeUrlErrorKind::InvalidIpv6Address);
+            }
+            parts.host = "[" + to_ascii_lower(inner) + "]";
+            std::string_view after = authority.substr(rb + 1);
+            if (!after.empty()) {
+                if (after.front() != ':') {
+                    throw DisplaySafeUrlError("invalid port number", DisplaySafeUrlErrorKind::InvalidPort);
+                }
+                std::string_view port_sv = after.substr(1);
+                if (!port_sv.empty()) {
+                    if (port_sv.size() > 5 || !std::all_of(port_sv.begin(), port_sv.end(),
+                                                            [](unsigned char c) { return std::isdigit(c); })) {
+                        throw DisplaySafeUrlError("invalid port number", DisplaySafeUrlErrorKind::InvalidPort);
+                    }
+                    int port_val = std::stoi(std::string(port_sv));
+                    if (port_val > 65535) {
+                        throw DisplaySafeUrlError("invalid port number", DisplaySafeUrlErrorKind::InvalidPort);
+                    }
+                    parts.port = static_cast<uint16_t>(port_val);
+                }
+            }
+        } else {
+            auto colon_pos = authority.rfind(':');
+            std::string_view host_sv = authority;
+            if (colon_pos != std::string_view::npos) {
+                host_sv = authority.substr(0, colon_pos);
+                std::string_view port_sv = authority.substr(colon_pos + 1);
+                if (!port_sv.empty()) {
+                    if (port_sv.size() > 5 || !std::all_of(port_sv.begin(), port_sv.end(),
+                                                            [](unsigned char c) { return std::isdigit(c); })) {
+                        throw DisplaySafeUrlError("invalid port number", DisplaySafeUrlErrorKind::InvalidPort);
+                    }
+                    int port_val = std::stoi(std::string(port_sv));
+                    if (port_val > 65535) {
+                        throw DisplaySafeUrlError("invalid port number", DisplaySafeUrlErrorKind::InvalidPort);
+                    }
+                    parts.port = static_cast<uint16_t>(port_val);
+                }
+            }
+            if (host_sv.empty()) {
+                if (special || parts.scheme == "git+https" || parts.scheme == "git+http") {
+                    throw DisplaySafeUrlError("empty host", DisplaySafeUrlErrorKind::EmptyHost);
+                }
+                parts.host = std::nullopt;
+            } else {
+                // Validate IPv4-looking hosts
+                bool looks_like_ipv4 = true;
+                for (char c : host_sv) {
+                    if (!std::isdigit(static_cast<unsigned char>(c)) && c != '.') {
+                        looks_like_ipv4 = false;
+                        break;
+                    }
+                }
+                if (looks_like_ipv4 && !host_sv.empty() &&
+                    std::isdigit(static_cast<unsigned char>(host_sv.front()))) {
+                    if (!is_valid_ipv4(host_sv)) {
+                        throw DisplaySafeUrlError("invalid IPv4 address", DisplaySafeUrlErrorKind::InvalidIpv4Address);
+                    }
+                }
+                parts.host = to_ascii_lower(host_sv);
+            }
+        }
+
+        // Drop default port for known schemes (http:80, https:443, ws:80, wss:443, ftp:21)
+        auto def = default_port_for_scheme(parts.scheme);
+        if (parts.port && def && *parts.port == *def) {
+            parts.port.reset();
+        }
+    } else if (special) {
+        // Special scheme without // (e.g., https:foo) — treat as hierarchical host unless opaque git+ scheme
+        if (parts.scheme == "http" || parts.scheme == "https") {
+            // WHATWG parses "https:foo" as "https://foo/" if foo doesn't start with /
+            if (rest.starts_with('/')) {
+                parts.has_authority = false;
+            } else {
+                parts.has_authority = true;
+                auto auth_end = rest.find_first_of("/?#");
+                std::string_view host_sv = (auth_end == std::string_view::npos) ? rest : rest.substr(0, auth_end);
+                if (!host_sv.empty()) {
+                    parts.host = to_ascii_lower(host_sv);
+                }
+                rest = (auth_end == std::string_view::npos) ? std::string_view{} : rest.substr(auth_end);
+            }
+        }
+    } else {
+        // Non-special scheme without //:
+        // - If scheme contains '+' (like git+https:foo), and rest starts with '//'? Already handled.
+        // - Otherwise opaque/cannot-be-a-base if no leading '/'
+        if (!rest.starts_with('/')) {
+            parts.cannot_be_a_base = true;
         }
     }
 
-    return DisplaySafeUrl(std::string(input));
-}
+    // 2. Path, Query, Fragment from `rest` (for non-file drive-special handled paths we also check)
+    std::string_view path_query_frag = rest;
+    if (parts.scheme == "file" && parts.path.empty()) {
+        // rest still holds path?query#fragment
+        // Normalize path for file URLs
+        bool starts_slash = path_query_frag.starts_with('/');
+        auto qpos = path_query_frag.find('?');
+        auto hpos = path_query_frag.find('#');
+        auto pe = std::min(qpos, hpos);
+        std::string_view path_only = (pe == std::string_view::npos) ? path_query_frag : path_query_frag.substr(0, pe);
+        std::string_view tail = (pe == std::string_view::npos) ? std::string_view{} : path_query_frag.substr(pe);
+        std::string norm_path = remove_dot_segments(path_only);
+        if (starts_slash && (norm_path.empty() || norm_path.front() != '/')) {
+            norm_path.insert(norm_path.begin(), '/');
+        }
+        parts.path = std::move(norm_path);
+        path_query_frag = tail;
+    } else if (parts.cannot_be_a_base) {
+        // Split opaque path from ? and #
+        auto qpos = path_query_frag.find('?');
+        auto hpos = path_query_frag.find('#');
+        auto pe = std::min(qpos, hpos);
+        parts.path = std::string((pe == std::string_view::npos) ? path_query_frag : path_query_frag.substr(0, pe));
+        path_query_frag = (pe == std::string_view::npos) ? std::string_view{} : path_query_frag.substr(pe);
+    } else {
+        // Hierarchical path
+        auto qpos = path_query_frag.find('?');
+        auto hpos = path_query_frag.find('#');
+        auto pe = std::min(qpos, hpos);
+        std::string_view raw_path = (pe == std::string_view::npos) ? path_query_frag : path_query_frag.substr(0, pe);
+        path_query_frag = (pe == std::string_view::npos) ? std::string_view{} : path_query_frag.substr(pe);
 
-std::string DisplaySafeUrl::scheme() const {
-    return parse_url(raw_).scheme;
-}
-
-std::string DisplaySafeUrl::host() const {
-    return parse_url(raw_).host;
-}
-
-std::optional<std::string> DisplaySafeUrl::username() const {
-    auto p = parse_url(raw_);
-    if (p.userinfo.empty()) return std::nullopt;
-    auto colon = p.userinfo.find(':');
-    if (colon == std::string::npos) {
-        return p.userinfo;
+        std::string norm_path = remove_dot_segments(raw_path);
+        if (parts.has_authority || special) {
+            if (norm_path.empty()) {
+                norm_path = "/";
+            } else if (norm_path.front() != '/') {
+                norm_path.insert(norm_path.begin(), '/');
+            }
+        }
+        // Strip credentials ambiguity check doesn't modify path; keep as-is.
+        parts.path = std::move(norm_path);
     }
-    return p.userinfo.substr(0, colon);
+
+    // 3. Query
+    if (!path_query_frag.empty() && path_query_frag.front() == '?') {
+        path_query_frag.remove_prefix(1);
+        auto hpos = path_query_frag.find('#');
+        if (hpos == std::string_view::npos) {
+            parts.query = std::string(path_query_frag);
+            path_query_frag = {};
+        } else {
+            parts.query = std::string(path_query_frag.substr(0, hpos));
+            path_query_frag = path_query_frag.substr(hpos);
+        }
+    }
+
+    // 4. Fragment
+    if (!path_query_frag.empty() && path_query_frag.front() == '#') {
+        parts.fragment = std::string(path_query_frag.substr(1));
+    }
+
+    // For special schemes with authority, path must start with '/'
+    if (parts.has_authority && parts.path.empty()) {
+        parts.path = "/";
+    }
+
+    return parts;
 }
 
-std::optional<std::string> DisplaySafeUrl::password() const {
-    auto p = parse_url(raw_);
-    if (p.userinfo.empty()) return std::nullopt;
-    auto colon = p.userinfo.find(':');
-    if (colon == std::string::npos) return std::nullopt;
-    // Return everything after the colon
-    return p.userinfo.substr(colon + 1);
-}
-
-std::optional<uint16_t> DisplaySafeUrl::port() const {
-    auto port_str = parse_url(raw_).port_str;
-    if (port_str.empty()) return std::nullopt;
-    try {
-        int p = std::stoi(port_str);
-        if (p >= 0 && p <= 65535) return static_cast<uint16_t>(p);
-    } catch (...) {}
+std::optional<uint16_t> DisplaySafeUrl::default_port_for_scheme(std::string_view scheme) {
+    if (scheme == "http" || scheme == "ws" || scheme == "git+http") return 80;
+    if (scheme == "https" || scheme == "wss" || scheme == "git+https") return 443;
+    if (scheme == "ftp") return 21;
     return std::nullopt;
 }
 
+// ── Serialization ─────────────────────────────────────────────────────────
+
+std::string DisplaySafeUrl::serialize(const Parts& p) {
+    std::string out;
+    out += p.scheme;
+    out += ':';
+
+    if (p.has_authority) {
+        out += "//";
+        if (p.username.has_value() || p.password.has_value()) {
+            if (p.username.has_value()) out += *p.username;
+            if (p.password.has_value()) {
+                out += ':';
+                out += *p.password;
+            }
+            out += '@';
+        }
+        if (p.host.has_value()) {
+            out += *p.host;
+        }
+        if (p.port.has_value()) {
+            out += ':';
+            out += std::to_string(*p.port);
+        }
+    }
+
+    out += p.path;
+
+    if (p.query.has_value()) {
+        out += '?';
+        out += *p.query;
+    }
+    if (p.fragment.has_value()) {
+        out += '#';
+        out += *p.fragment;
+    }
+    return out;
+}
+
+// ── Constructors / Factories ──────────────────────────────────────────────
+
+DisplaySafeUrl::DisplaySafeUrl(std::string raw) : raw_(std::move(raw)) {
+    parts_ = parse_parts(raw_);
+    raw_ = serialize(parts_);
+}
+
+void DisplaySafeUrl::rebuild_from(const Parts& parts) {
+    parts_ = parts;
+    raw_ = serialize(parts_);
+}
+
+DisplaySafeUrl DisplaySafeUrl::parse_internal(std::string_view input, bool reject_ambiguous) {
+    // First parse raw parts to validate URL
+    Parts p = parse_parts(input);
+
+    // Ambiguity check identical to uv_redacted::SafeUrl::parse
+    if (reject_ambiguous) {
+        std::string scheme = p.scheme;
+        if (scheme != "file" && !scheme.ends_with("+file")) {
+            if (!p.password.has_value()) {
+                bool path_has = has_credential_like_pattern(p.path);
+                bool frag_has = p.fragment.has_value() && has_credential_like_pattern(*p.fragment);
+
+                if (path_has || frag_has) {
+                    auto col_pos = input.find(':');
+                    auto at_pos = input.rfind('@');
+                    std::string redacted;
+                    if (col_pos != std::string_view::npos && at_pos != std::string_view::npos) {
+                        redacted = std::string(input.substr(0, col_pos + 1)) + "***" +
+                                   std::string(input.substr(at_pos));
+                    } else {
+                        redacted = std::string(input);
+                    }
+                    throw DisplaySafeUrlError(
+                        "ambiguous user/pass authority in URL (not percent-encoded?): " + redacted,
+                        DisplaySafeUrlErrorKind::AmbiguousAuthority);
+                }
+            }
+        }
+    }
+
+    std::string serialized = serialize(p);
+    DisplaySafeUrl result(std::move(serialized));
+    result.parts_ = std::move(p);
+    return result;
+}
+
+DisplaySafeUrl DisplaySafeUrl::parse(std::string_view input) {
+    return parse_internal(input, true);
+}
+
+DisplaySafeUrl DisplaySafeUrl::parse_relaxed(std::string_view input) {
+    return parse_internal(input, false);
+}
+
+DisplaySafeUrl DisplaySafeUrl::from_raw(std::string raw) {
+    return DisplaySafeUrl(std::move(raw));
+}
+
+std::optional<DisplaySafeUrl> DisplaySafeUrl::from_file_path(const std::filesystem::path& path) {
+    if (!path.is_absolute()) {
+        return std::nullopt;
+    }
+    std::string generic = path.generic_string();
+    // On Windows, paths like C:/foo should become file:///C:/foo
+    std::string url = "file://";
+    if (!generic.starts_with('/')) {
+        url += '/';
+    }
+    url += encode_path_component(generic, true);
+    try {
+        return parse(url);
+    } catch (...) {
+        return std::nullopt;
+    }
+}
+
+std::optional<DisplaySafeUrl> DisplaySafeUrl::from_directory_path(const std::filesystem::path& path) {
+    auto file_url = from_file_path(path);
+    if (!file_url) return std::nullopt;
+    if (!file_url->parts_.path.empty() && file_url->parts_.path.back() != '/') {
+        file_url->parts_.path.push_back('/');
+        file_url->raw_ = serialize(file_url->parts_);
+    }
+    return file_url;
+}
+
+std::optional<std::filesystem::path> DisplaySafeUrl::to_file_path() const {
+    if (parts_.scheme != "file") return std::nullopt;
+    if (parts_.host.has_value() && !parts_.host->empty() && *parts_.host != "localhost") {
+        return std::nullopt;
+    }
+    std::string decoded = percent_decode_path(parts_.path);
+    if (decoded.empty()) return std::nullopt;
+#ifdef _WIN32
+    // Windows: /C:/foo -> C:/foo
+    if (decoded.size() >= 3 && decoded[0] == '/' &&
+        std::isalpha(static_cast<unsigned char>(decoded[1])) && decoded[2] == ':') {
+        decoded.erase(0, 1);
+    }
+    std::filesystem::path out(decoded);
+    return out;
+#else
+    if (decoded.front() != '/') return std::nullopt;
+    return std::filesystem::path(decoded);
+#endif
+}
+
+// ── Component accessors ───────────────────────────────────────────────────
+
+std::string DisplaySafeUrl::scheme() const {
+    return parts_.scheme;
+}
+
+std::string DisplaySafeUrl::authority() const {
+    if (!parts_.has_authority) return "";
+    std::string out;
+    if (parts_.username.has_value() || parts_.password.has_value()) {
+        if (parts_.username.has_value()) out += *parts_.username;
+        if (parts_.password.has_value()) {
+            out += ':';
+            out += *parts_.password;
+        }
+        out += '@';
+    }
+    if (parts_.host.has_value()) out += *parts_.host;
+    if (parts_.port.has_value()) {
+        out += ':';
+        out += std::to_string(*parts_.port);
+    }
+    return out;
+}
+
+std::string DisplaySafeUrl::host() const {
+    return parts_.host.value_or("");
+}
+
+std::optional<std::string> DisplaySafeUrl::host_str() const {
+    return parts_.host;
+}
+
+bool DisplaySafeUrl::has_host() const {
+    return parts_.host.has_value() && !parts_.host->empty();
+}
+
+bool DisplaySafeUrl::has_authority() const {
+    return parts_.has_authority;
+}
+
+bool DisplaySafeUrl::cannot_be_a_base() const {
+    return parts_.cannot_be_a_base;
+}
+
+std::optional<std::string> DisplaySafeUrl::username() const {
+    return parts_.username;
+}
+
+std::optional<std::string> DisplaySafeUrl::password() const {
+    return parts_.password;
+}
+
+std::optional<uint16_t> DisplaySafeUrl::port() const {
+    return parts_.port;
+}
+
+std::optional<uint16_t> DisplaySafeUrl::default_port() const {
+    return default_port_for_scheme(parts_.scheme);
+}
+
+std::optional<uint16_t> DisplaySafeUrl::port_or_known_default() const {
+    if (parts_.port.has_value()) return parts_.port;
+    return default_port_for_scheme(parts_.scheme);
+}
+
 std::string DisplaySafeUrl::path() const {
-    return parse_url(raw_).path;
+    return parts_.path;
+}
+
+std::optional<std::vector<std::string>> DisplaySafeUrl::path_segments() const {
+    if (parts_.cannot_be_a_base) return std::nullopt;
+    std::vector<std::string> segs;
+    std::string_view p = parts_.path;
+    if (!p.empty() && p.front() == '/') p.remove_prefix(1);
+    if (p.empty()) return segs;
+    std::size_t pos = 0;
+    while (pos <= p.size()) {
+        auto slash = p.find('/', pos);
+        if (slash == std::string_view::npos) {
+            segs.emplace_back(p.substr(pos));
+            break;
+        }
+        segs.emplace_back(p.substr(pos, slash - pos));
+        pos = slash + 1;
+        if (pos == p.size()) {
+            segs.emplace_back("");
+            break;
+        }
+    }
+    return segs;
 }
 
 std::optional<std::string> DisplaySafeUrl::query() const {
-    auto q = parse_url(raw_).query;
-    if (q.empty()) return std::nullopt;
-    return q;
+    return parts_.query;
+}
+
+std::vector<std::pair<std::string, std::string>> DisplaySafeUrl::query_pairs() const {
+    std::vector<std::pair<std::string, std::string>> pairs;
+    if (!parts_.query.has_value() || parts_.query->empty()) return pairs;
+    std::string_view q = *parts_.query;
+    std::size_t pos = 0;
+    while (pos < q.size()) {
+        auto amp = q.find('&', pos);
+        std::string_view pair = (amp == std::string_view::npos)
+            ? q.substr(pos)
+            : q.substr(pos, amp - pos);
+        if (!pair.empty()) {
+            auto eq = pair.find('=');
+            if (eq == std::string_view::npos) {
+                pairs.emplace_back(form_decode(pair), std::string{});
+            } else {
+                pairs.emplace_back(form_decode(pair.substr(0, eq)),
+                                   form_decode(pair.substr(eq + 1)));
+            }
+        }
+        if (amp == std::string_view::npos) break;
+        pos = amp + 1;
+    }
+    return pairs;
 }
 
 std::optional<std::string> DisplaySafeUrl::fragment() const {
-    auto f = parse_url(raw_).fragment;
-    if (f.empty()) return std::nullopt;
-    return f;
+    return parts_.fragment;
 }
 
-DisplaySafeUrl DisplaySafeUrl::join(std::string_view input) const {
-    auto p = parse_url(raw_);
+bool DisplaySafeUrl::has_credentials() const {
+    return (parts_.username.has_value() && !parts_.username->empty()) ||
+           parts_.password.has_value();
+}
 
-    // Simple join: if input has a scheme, parse it standalone
-    if (input.find("://") != std::string_view::npos) {
-        return parse(input);
-    }
+bool DisplaySafeUrl::is_file() const { return parts_.scheme == "file"; }
+bool DisplaySafeUrl::is_http() const { return parts_.scheme == "http" || parts_.scheme == "git+http"; }
+bool DisplaySafeUrl::is_https() const { return parts_.scheme == "https" || parts_.scheme == "git+https"; }
 
-    // Build the base path
-    std::string base;
-    base += p.scheme;
-    if (p.has_authority) {
-        base += "://";
-        if (!p.userinfo.empty()) {
-            base += p.userinfo + "@";
-        }
-        base += p.host;
-        if (!p.port_str.empty()) {
-            base += ":" + p.port_str;
-        }
-    }
+// ── Mutators ──────────────────────────────────────────────────────────────
 
-    // Handle path joining
-    std::string new_path;
-    if (input.starts_with('/')) {
-        new_path = std::string(input);
+void DisplaySafeUrl::set_fragment(std::optional<std::string_view> fragment) {
+    if (!fragment.has_value()) {
+        parts_.fragment.reset();
     } else {
-        // Get directory part of existing path
-        std::string dir = p.path;
-        auto last_slash = dir.rfind('/');
-        if (last_slash != std::string::npos) {
-            dir = dir.substr(0, last_slash);
-        } else {
-            dir = "";
-        }
-        if (!dir.empty() && !dir.ends_with('/')) {
-            dir += '/';
-        }
-        new_path = dir + std::string(input);
+        parts_.fragment = encode_fragment_component(*fragment);
     }
+    raw_ = serialize(parts_);
+}
 
-    base += new_path;
-    return DisplaySafeUrl(base);
+void DisplaySafeUrl::set_query(std::optional<std::string_view> query) {
+    if (!query.has_value()) {
+        parts_.query.reset();
+    } else {
+        parts_.query = std::string(*query);
+    }
+    raw_ = serialize(parts_);
+}
+
+void DisplaySafeUrl::set_path(std::string_view path) {
+    if (parts_.cannot_be_a_base) {
+        parts_.path = std::string(path);
+    } else {
+        std::string norm = remove_dot_segments(path);
+        if (parts_.has_authority && (norm.empty() || norm.front() != '/')) {
+            norm.insert(norm.begin(), '/');
+        }
+        parts_.path = std::move(norm);
+    }
+    raw_ = serialize(parts_);
+}
+
+bool DisplaySafeUrl::set_username(std::string_view username) {
+    if (!parts_.has_authority || parts_.host == std::nullopt && !parts_.has_authority) {
+        if (!parts_.has_authority) return false;
+    }
+    if (parts_.scheme == "file") return false;
+    if (username.empty()) {
+        parts_.username.reset();
+    } else {
+        parts_.username = encode_userinfo_component(username);
+    }
+    raw_ = serialize(parts_);
+    return true;
+}
+
+bool DisplaySafeUrl::set_password(std::optional<std::string_view> password) {
+    if (!parts_.has_authority) return false;
+    if (parts_.scheme == "file") return false;
+    if (!password.has_value()) {
+        parts_.password.reset();
+    } else {
+        parts_.password = encode_userinfo_component(*password);
+    }
+    raw_ = serialize(parts_);
+    return true;
+}
+
+void DisplaySafeUrl::clear_path_segments() {
+    if (parts_.cannot_be_a_base) return;
+    parts_.path = "/";
+    raw_ = serialize(parts_);
+}
+
+void DisplaySafeUrl::pop_if_empty_path_segment() {
+    if (parts_.cannot_be_a_base) return;
+    if (!parts_.path.empty() && parts_.path.back() == '/') {
+        parts_.path.pop_back();
+        raw_ = serialize(parts_);
+    }
+}
+
+void DisplaySafeUrl::pop_path_segment() {
+    if (parts_.cannot_be_a_base) return;
+    auto slash = parts_.path.rfind('/');
+    if (slash != std::string::npos) {
+        parts_.path.resize(slash);
+    } else {
+        parts_.path.clear();
+    }
+    raw_ = serialize(parts_);
+}
+
+void DisplaySafeUrl::push_path_segment(std::string_view segment) {
+    if (parts_.cannot_be_a_base) return;
+    if (parts_.path.empty() || parts_.path.back() != '/') {
+        parts_.path.push_back('/');
+    }
+    parts_.path += encode_path_component(segment, false);
+    raw_ = serialize(parts_);
+}
+
+void DisplaySafeUrl::append_query_pair(std::string_view name, std::string_view value) {
+    std::string encoded = form_encode(name) + "=" + form_encode(value);
+    if (!parts_.query.has_value() || parts_.query->empty()) {
+        parts_.query = std::move(encoded);
+    } else {
+        *parts_.query += "&" + encoded;
+    }
+    raw_ = serialize(parts_);
 }
 
 void DisplaySafeUrl::remove_credentials() {
-    auto p = parse_url(raw_);
-    if (is_ssh_git_username(p)) return;
-
-    // Rebuild URL without credentials
-    std::string result;
-    result += p.scheme;
-    if (p.has_authority) {
-        result += "://";
-        // username is kept empty, no @ needed unless there was one with no password
-        result += p.host;
-        if (!p.port_str.empty()) {
-            result += ":" + p.port_str;
-        }
-    }
-    result += p.path;
-    if (!p.query.empty()) result += "?" + p.query;
-    if (!p.fragment.empty()) result += "#" + p.fragment;
-
-    raw_ = std::move(result);
+    if (is_ssh_git_username(parts_)) return;
+    parts_.username.reset();
+    parts_.password.reset();
+    raw_ = serialize(parts_);
 }
 
 DisplaySafeUrl DisplaySafeUrl::without_credentials() const {
-    auto p = parse_url(raw_);
-    if (p.userinfo.empty()) {
+    if (!has_credentials() && !parts_.username.has_value() && !parts_.password.has_value()) {
         return *this;
     }
-    if (is_ssh_git_username(p)) {
+    if (is_ssh_git_username(parts_)) {
         return *this;
     }
-
-    std::string result;
-    result += p.scheme;
-    if (p.has_authority) {
-        result += "://";
-        // Keep git username in ssh URLs if applicable
-        if (is_ssh_git_username(p)) {
-            result += p.userinfo + "@";
-        }
-        // For other URLs, check if only username (no password) — drop entirely
-        result += p.host;
-        if (!p.port_str.empty()) {
-            result += ":" + p.port_str;
-        }
-    }
-    result += p.path;
-    if (!p.query.empty()) result += "?" + p.query;
-    if (!p.fragment.empty()) result += "#" + p.fragment;
-
-    return DisplaySafeUrl(std::move(result));
+    DisplaySafeUrl copy = *this;
+    copy.remove_credentials();
+    return copy;
 }
 
-std::string DisplaySafeUrl::to_redacted_string() const {
-    auto p = parse_url(raw_);
+// ── Join (RFC 3986 §5.2 relative resolution) ──────────────────────────────
 
-    std::string result;
-    result += p.scheme;
-    result += ":";
+DisplaySafeUrl DisplaySafeUrl::join(std::string_view input) const {
+    if (input.empty()) {
+        // Same document without fragment
+        Parts res = parts_;
+        res.fragment.reset();
+        return parse_internal(serialize(res), false);
+    }
+
+    // Any leading/trailing whitespace removed
+    while (!input.empty() && static_cast<unsigned char>(input.front()) <= 0x20) input.remove_prefix(1);
+    while (!input.empty() && static_cast<unsigned char>(input.back()) <= 0x20) input.remove_suffix(1);
+    if (input.empty()) {
+        Parts res = parts_;
+        res.fragment.reset();
+        return parse_internal(serialize(res), false);
+    }
+
+    // Check if input has its own scheme
+    auto colon = input.find(':');
+    if (colon != std::string_view::npos && colon > 0) {
+        bool valid = true;
+        for (std::size_t i = 0; i <= colon; ++i) {
+            if (!is_valid_scheme_char(input[i], i == 0)) { valid = false; break; }
+        }
+        if (valid) {
+            return parse_internal(input, false);
+        }
+    }
+
+    // Protocol-relative reference: //host/path
+    if (input.starts_with("//")) {
+        std::string combined = parts_.scheme + ":" + std::string(input);
+        return parse_internal(combined, false);
+    }
+
+    // Split input into path, query, fragment
+    std::string_view path_part = input;
+    std::optional<std::string> new_query;
+    std::optional<std::string> new_fragment;
+
+    auto hpos = path_part.find('#');
+    if (hpos != std::string_view::npos) {
+        new_fragment = std::string(path_part.substr(hpos + 1));
+        path_part = path_part.substr(0, hpos);
+    }
+    auto qpos = path_part.find('?');
+    if (qpos != std::string_view::npos) {
+        new_query = std::string(path_part.substr(qpos + 1));
+        path_part = path_part.substr(0, qpos);
+    }
+
+    Parts res = parts_;
+    res.fragment = new_fragment;
+
+    // Absolute path reference
+    if (path_part.starts_with('/')) {
+        res.path = remove_dot_segments(path_part);
+        res.query = new_query;
+        return parse_internal(serialize(res), false);
+    }
+
+    // Relative path reference
+    if (path_part.empty()) {
+        if (!new_query.has_value()) {
+            res.query = parts_.query;
+        } else {
+            res.query = new_query;
+        }
+        return parse_internal(serialize(res), false);
+    }
+
+    // Merge base path directory + relative path
+    std::string merged;
+    if (parts_.has_authority && parts_.path.empty()) {
+        merged = "/" + std::string(path_part);
+    } else {
+        auto slash = parts_.path.rfind('/');
+        if (slash != std::string::npos) {
+            merged = parts_.path.substr(0, slash + 1) + std::string(path_part);
+        } else {
+            merged = std::string(path_part);
+        }
+    }
+    res.path = remove_dot_segments(merged);
+    res.query = new_query;
+    return parse_internal(serialize(res), false);
+}
+
+// ── File path conversions ─────────────────────────────────────────────────
+
+// ── Redaction & display ───────────────────────────────────────────────────
+
+std::string DisplaySafeUrl::to_redacted_string() const {
+    const Parts& p = parts_;
+    std::string out;
+    out += p.scheme;
+    out += ':';
 
     if (p.has_authority) {
-        result += "//";
+        out += "//";
 
-        auto user = username();
-        auto pass = password();
+        bool has_user = p.username.has_value() && !p.username->empty();
+        bool has_pass = p.password.has_value();
 
-        if (user.has_value() && !user->empty() && pass.has_value()) {
-            result += *user + ":****@";
-        } else if (user.has_value() && !user->empty() && is_ssh_git_username(p)) {
-            result += *user + "@";
-        } else if (user.has_value() && !user->empty()) {
-            result += "****@";
-        } else if (pass.has_value()) {
-            result += ":****@";
-        }
-
-        result += p.host;
-
-        if (!p.port_str.empty()) {
-            result += ":" + p.port_str;
-        }
-    }
-
-    result += p.path;
-
-    if (!p.query.empty()) {
-        // Redact sensitive query parameters
-        auto pairs = parse_query_pairs(p.query);
-        bool redacted = false;
-        std::ostringstream qs;
-        for (std::size_t i = 0; i < pairs.size(); ++i) {
-            if (i > 0) qs << "&";
-            if (is_sensitive_query_parameter(pairs[i].first)) {
-                qs << percent_encode(pairs[i].first) << "=****";
-                redacted = true;
+        if (has_pass) {
+            if (has_user) {
+                out += *p.username;
+            }
+            out += ":****@";
+        } else if (has_user) {
+            if (is_ssh_git_username(p)) {
+                out += *p.username + "@";
             } else {
-                qs << percent_encode(pairs[i].first) << "=" << percent_encode(pairs[i].second);
+                out += "****@";
             }
         }
-        if (redacted) {
-            result += "?" + qs.str();
-        } else {
-            result += "?" + p.query;
+
+        if (p.host.has_value()) out += *p.host;
+        if (p.port.has_value()) {
+            out += ':';
+            out += std::to_string(*p.port);
         }
     }
 
-    if (!p.fragment.empty()) {
-        result += "#" + p.fragment;
+    out += p.path;
+
+    if (p.query.has_value()) {
+        auto pairs = query_pairs();
+        bool any_redacted = false;
+        for (const auto& [k, v] : pairs) {
+            if (is_sensitive_query_parameter(k)) {
+                any_redacted = true;
+                break;
+            }
+        }
+        if (any_redacted) {
+            out += '?';
+            for (std::size_t i = 0; i < pairs.size(); ++i) {
+                if (i > 0) out += '&';
+                out += form_encode(pairs[i].first);
+                out += '=';
+                if (is_sensitive_query_parameter(pairs[i].first)) {
+                    out += "****";
+                } else {
+                    out += form_encode(pairs[i].second);
+                }
+            }
+        } else {
+            out += '?';
+            out += *p.query;
+        }
     }
 
+    if (p.fragment.has_value()) {
+        out += '#';
+        out += *p.fragment;
+    }
+
+    return out;
+}
+
+std::string DisplaySafeUrl::redact_in(std::string_view message) const {
+    std::string redacted = to_redacted_string();
+    std::string result(message);
+    if (raw_ == redacted || raw_.empty()) return result;
+    std::size_t pos = 0;
+    while ((pos = result.find(raw_, pos)) != std::string::npos) {
+        result.replace(pos, raw_.size(), redacted);
+        pos += redacted.size();
+    }
     return result;
 }
 

@@ -246,6 +246,11 @@ struct MarkerEnvironment {
 
     const Version& get_version(MarkerValueVersion key) const;
     std::string_view get_string(MarkerValueString key) const;
+
+    /// Автоопределение текущего окружения хоста.
+    static MarkerEnvironment current();
+
+    bool operator==(const MarkerEnvironment&) const = default;
 };
 
 /// Builder for MarkerEnvironment with string version inputs.
@@ -275,43 +280,81 @@ struct MarkerEnvironmentBuilder {
 /// via unique IDs for efficient algebraic operations.
 class MarkerTree {
 public:
-    /// Construct an empty (always-true) marker tree.
+    /// Пустое (всегда истинное) дерево маркеров.
     MarkerTree() : id_(true_id()) {}
 
-    /// An always-true marker.
+    /// Всегда истинный маркер.
     static MarkerTree always_true() { return MarkerTree(true_id()); }
-    /// An always-false (unsatisfiable) marker.
+    static MarkerTree TRUE() { return always_true(); }
+    /// Всегда ложный (невыполнимый) маркер.
     static MarkerTree always_false() { return MarkerTree(false_id()); }
-    /// A marker for a single expression.
+    static MarkerTree FALSE() { return always_false(); }
+    /// Дерево для одиночного выражения.
     static MarkerTree expression(const MarkerExpression& expr);
 
     bool is_true() const { return id_ == true_id(); }
     bool is_false() const { return id_ == false_id(); }
 
-    /// Negate this marker tree.
+    /// Логическое отрицание с каноническим упрощением.
     MarkerTree negate() const;
 
-    /// Combine with another marker via conjunction (AND).
+    /// Конъюнкция (AND) на месте и функционально.
     void and_with(const MarkerTree& other);
-    /// Combine with another marker via disjunction (OR).
+    MarkerTree and_tree(const MarkerTree& other) const {
+        MarkerTree copy = *this;
+        copy.and_with(other);
+        return copy;
+    }
+
+    /// Дизъюнкция (OR) на месте и функционально.
     void or_with(const MarkerTree& other);
+    MarkerTree or_tree(const MarkerTree& other) const {
+        MarkerTree copy = *this;
+        copy.or_with(other);
+        return copy;
+    }
 
-    /// Evaluate this marker tree against the given environment and extras.
+    /// Проверка непересекаемости (this AND other == FALSE).
+    bool is_disjoint(const MarkerTree& other) const;
+
+    /// Проверка логического следования (this => other, т.е. this AND !other == FALSE).
+    bool implies(const MarkerTree& other) const;
+
+    /// Упрощение маркера при известных активных extras.
+    MarkerTree simplify_extras(const std::vector<std::string>& extras) const;
+    /// Упрощение маркера при известных отключённых extras.
+    MarkerTree simplify_not_extras(const std::vector<std::string>& extras) const;
+    /// Упрощение по границам версий Python [lower, upper).
+    MarkerTree simplify_python_versions(const std::optional<Version>& lower,
+                                        const std::optional<Version>& upper) const;
+    /// Удалить все условия на extra.
+    MarkerTree without_extras() const;
+    /// Оставить только условия на extra.
+    MarkerTree only_extras() const;
+    /// Извлечь имя extra верхнего уровня (если единственное).
+    std::optional<std::string> top_level_extra_name() const;
+    /// Извлечь все имена extra верхнего уровня.
+    std::vector<std::string> top_level_extra_names() const;
+
+    /// Вычислить маркер для заданного окружения, extras и (опционально) dependency groups.
     bool evaluate(const MarkerEnvironment& env,
-                  const std::vector<std::string>& extras) const;
+                  const std::vector<std::string>& extras,
+                  const std::vector<std::string>& groups = {}) const;
 
-    /// Try to get a displayable string representation.
+    /// Каноническое строковое представление (std::nullopt для always_true).
     std::optional<std::string> try_to_string() const;
 
-    /// Parse a marker string like "python_version > '3.8'".
+    /// Разбор строки маркеров PEP 508.
     static MarkerTree parse(std::string_view s);
 
-    /// Parse markers with a custom reporter for warnings.
+    /// Разбор маркеров с пользовательским репортером предупреждений.
     static MarkerTree parse_with_reporter(std::string_view s,
                                            std::function<void(std::string, std::string)> reporter);
 
+    uint64_t hash() const noexcept { return id_; }
     bool operator==(const MarkerTree& other) const { return id_ == other.id_; }
     bool operator!=(const MarkerTree& other) const { return id_ != other.id_; }
+    std::strong_ordering operator<=>(const MarkerTree& other) const { return id_ <=> other.id_; }
 
 private:
     uint64_t id_;
@@ -322,21 +365,38 @@ private:
     explicit MarkerTree(uint64_t id) : id_(id) {}
 };
 
-// ============================================================================
-// Requirement
-// ============================================================================
+/// Вербатимный URL зависимости (PEP 508 `@ <url>`).
+struct VerbatimUrl {
+    std::string raw;
+    std::string normalized;
 
-/// A PEP 508 dependency specifier, e.g.:
-///   "numpy>=1.20,<2; sys_platform=='linux'"
+    static VerbatimUrl parse(std::string_view s);
+    const std::string& as_str() const { return raw; }
+    bool operator==(const VerbatimUrl& other) const { return normalized == other.normalized; }
+};
+
+/// Либо спецификатор версий, либо прямой URL.
+struct VersionOrUrl {
+    std::variant<VersionSpecifiers, VerbatimUrl> value;
+
+    bool is_version() const { return std::holds_alternative<VersionSpecifiers>(value); }
+    bool is_url() const { return std::holds_alternative<VerbatimUrl>(value); }
+    const VersionSpecifiers& version_specifiers() const { return std::get<VersionSpecifiers>(value); }
+    const VerbatimUrl& url() const { return std::get<VerbatimUrl>(value); }
+};
+
+/// Спецификатор зависимости PEP 508 (с поддержкой прямых URL `@ ...` и маркеров `; ...`).
 struct Requirement {
     std::string name;
     std::vector<std::string> extras;
     std::optional<VersionSpecifiers> version_spec;
     MarkerTree marker;
+    std::optional<std::string> url;
 
     bool evaluate_markers(const MarkerEnvironment& env,
-                          const std::vector<std::string>& extras) const {
-        return marker.evaluate(env, extras);
+                          const std::vector<std::string>& extras_arg,
+                          const std::vector<std::string>& groups = {}) const {
+        return marker.evaluate(env, extras_arg, groups);
     }
 
     std::string to_string() const;

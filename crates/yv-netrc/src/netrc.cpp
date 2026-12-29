@@ -230,10 +230,18 @@ Netrc Netrc::parse(std::string_view content) {
 // ============================================================================
 
 std::optional<std::filesystem::path> Netrc::locate_file() {
-    // Check NETRC environment variable
+    // Check NETRC environment variable (expand leading ~ if present)
     const char* netrc_env = std::getenv("NETRC");
     if (netrc_env && netrc_env[0] != '\0') {
         std::filesystem::path p(netrc_env);
+        if (netrc_env[0] == '~' && (netrc_env[1] == '/' || netrc_env[1] == '\0')) {
+            const char* home_env = std::getenv("HOME");
+            if (!home_env) home_env = std::getenv("USERPROFILE");
+            if (home_env && home_env[0] != '\0') {
+                p = std::filesystem::path(home_env);
+                if (netrc_env[1] == '/') p /= std::string(netrc_env + 2);
+            }
+        }
         if (std::filesystem::exists(p)) {
             return p;
         }
@@ -311,6 +319,25 @@ const Authenticator* Netrc::find_or_default(const std::string& host) const {
         return auth;
     }
     return find("default");
+}
+
+std::string Netrc::to_string() const {
+    std::ostringstream out;
+    for (const auto& [host, attrs] : hosts) {
+        out << "machine " << host << "\n";
+        out << "\tlogin " << attrs.login << "\n";
+        if (!attrs.account.empty()) {
+            out << "\taccount  " << attrs.account << "\n";
+        }
+        out << "\tpassword  " << attrs.password << "\n";
+    }
+    for (const auto& [macro_name, lines] : macros) {
+        out << "macdef " << macro_name << "\n";
+        for (const auto& line : lines) {
+            out << line << "\n";
+        }
+    }
+    return out.str();
 }
 
 } // namespace yv::netrc

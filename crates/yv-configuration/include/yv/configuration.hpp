@@ -1,356 +1,40 @@
 #pragma once
 
+// yv-configuration.hpp: зонтичный заголовок крейта yv-configuration.
+// Объединяет options.hpp, groups_extras.hpp, target_triple.hpp и структуру Configuration.
+
+#include "yv/configuration/groups_extras.hpp"
+#include "yv/configuration/options.hpp"
+#include "yv/configuration/target_triple.hpp"
 #include "yv/static.hpp"
 
-#include <string>
-#include <string_view>
-#include <vector>
-#include <optional>
-#include <set>
-#include <map>
-#include <variant>
 #include <cstdint>
-#include <functional>
-#include <algorithm>
+#include <optional>
+#include <string>
+#include <vector>
 
 namespace yv::configuration {
 
 // ============================================================
-// Sources: index URLs, extra indexes, find-links, trusted hosts
+// TorchBackend (обратная совместимость для старого кода)
 // ============================================================
 
-struct Index {
-    std::string name;           // Optional display name
-    std::string url;            // Full URL
-    bool explicit_ = false;     // Whether explicitly configured
-    bool default_ = false;      // Whether this is the default index
-
-    bool operator==(const Index& o) const { return url == o.url; }
-    bool operator<(const Index& o) const { return url < o.url; }
-};
-
-struct IndexConfiguration {
-    std::vector<Index> indexes;
-    std::vector<std::string> find_links;        // --find-links URLs/paths
-    std::vector<std::string> no_build;           // --no-build packages
-    std::vector<std::string> no_build_package;   // --no-build-package
-    std::vector<std::string> no_binary;          // --no-binary packages
-    std::vector<std::string> no_binary_package;  // --no-binary-package
-    std::vector<std::string> no_sources_package; // --no-sources-package
-};
-
-// ============================================================
-// Source strategy for index resolution
-// ============================================================
-
-enum class IndexStrategy {
-    /// Only the first matching index
-    FirstIndex,
-    /// The first index with the package, then stop (unsafe)
-    UnsafeFirstMatch,
-    /// All matching indexes, preferring the first (unsafe)
-    UnsafeBestMatch,
-};
-
-// ============================================================
-// Concurrency limits
-// ============================================================
-
-struct Concurrency {
-    size_t downloads = 32;
-    size_t builds = 16;
-    size_t installs = 8;
-};
-
-// ============================================================
-// Preview mode
-// ============================================================
-
-enum class PreviewMode {
-    Disabled,
-    Enabled,
-};
-
-// ============================================================
-// Build options
-// ============================================================
-
-enum class BuildIsolation {
-    Isolated,
-    NoBuildIsolation,
-};
-
-struct BuildOptions {
-    bool no_build_isolation = false;
-    std::optional<std::string> extra_build_requires;
-};
-
-// ============================================================
-// Link mode
-// ============================================================
-
-enum class LinkMode {
-    Clone,       // Copy-on-write (reflink)
-    Copy,        // Full copy
-    Hardlink,    // Hard link
-    Symlink,     // Symbolic link
-};
-
-// ============================================================
-// Resolution strategy
-// ============================================================
-
-enum class ResolutionMode {
-    /// Resolve the highest compatible version of each package
-    Highest,
-    /// Resolve the lowest compatible version of each package
-    Lowest,
-    /// Resolve the lowest compatible version of direct dependencies
-    LowestDirect,
-};
-
-// ============================================================
-// Prerelease strategy
-// ============================================================
-
-enum class PreReleaseMode {
-    /// Disallow prereleases
-    Disallow,
-    /// Allow prereleases if all versions are prereleases
-    IfNecessary,
-    /// Allow prereleases if direct dependency has no stable version
-    IfNecessaryOrExplicit,
-    /// Allow prereleases explicitly
-    Allow,
-};
-
-// ============================================================
-// Fork strategy (universal resolution)
-// ============================================================
-
-enum class ForkStrategy {
-    /// No special forking
-    Off,
-    /// Fork when markers diverge
-    On,
-    /// Fork aggressively
-    Aggressive,
-};
-
-// ============================================================
-// Python preference
-// ============================================================
-
-enum class PythonPreference {
-    OnlyManaged,
-    Managed,
-    System,
-    OnlySystem,
-};
-
-// ============================================================
-// Export format
-// ============================================================
-
-enum class ExportFormat {
-    RequirementsTxt,
-};
-
-// ============================================================
-// Dependency groups
-// ============================================================
-
-struct DependencyGroups {
-    std::set<std::string> include;
-    std::set<std::string> exclude;
-    bool no_default_groups = false;
-    bool dev = false;
-    bool no_dev = false;
-};
-
-// ============================================================
-// Constraints / Overrides
-// ============================================================
-
-struct Constraints {
-    std::vector<std::string> constraint_files;       // Paths to constraint files
-    std::vector<std::string> build_constraint_files;  // Paths to build constraint files
-    std::vector<std::string> override_files;           // Paths to override files
-    std::vector<std::string> exclude_files;            // Paths to exclude files
-};
-
-// ============================================================
-// Hash checking
-// ============================================================
-
-enum class HashCheckingMode {
-    Disabled,
-    Enabled,
-    Required,
-};
-
-// ============================================================
-// Authentication types
-// ============================================================
-
-enum class AuthPolicy {
-    /// No authentication required
-    AllowUnauthenticated,
-    /// Require authentication
-    RequireAuthenticated,
-};
-
-// ============================================================
-// Keyring provider
-// ============================================================
-
-enum class KeyringProviderType {
-    Disabled,
-    Subprocess,
-    Auto,
-};
-
-// ============================================================
-// Editable mode
-// ============================================================
-
-enum class EditableMode {
-    Editable,
-    NoEditable,
-};
-
-// ============================================================
-// Exclude newer
-// ============================================================
-
-struct ExcludeNewer {
-    std::optional<std::string> datetime; // ISO 8601, e.g., "2024-01-01T00:00:00Z"
-    bool relative = false;
-};
-
-// ============================================================
-// Required version
-// ============================================================
-
-struct RequiredVersion {
-    std::string spec; // semver/pip-style version spec
-};
-
-// ============================================================
-// Name specifiers (--package filters)
-// ============================================================
-
-using NameSpecifiers = std::vector<std::string>;
-
-// ============================================================
-// Target triple (cross-compilation)
-// ============================================================
-
-struct TargetTriple {
-    std::optional<std::string> triple;
-};
-
-// ============================================================
-// Project build backend
-// ============================================================
-
-enum class ProjectBuildBackend {
-    /// Default (setuptools for apps, hatchling for libs)
-    Default,
-    Setuptools,
-    Hatchling,
-    FlitCore,
-    PDMBackend,
-    Maturin,
-    ScikitBuildCore,
-};
-
-// ============================================================
-// Dry run
-// ============================================================
-
-enum class DryRun {
-    Disabled,
-    Enabled,
-};
-
-// ============================================================
-// Trusted publishing
-// ============================================================
-
-struct TrustedPublishing {
-    bool enabled = false;
-};
-
-// ============================================================
-// Vcs (version control system) support
-// ============================================================
-
-enum class Vcs {
-    Git,
-    Hg,  // Mercurial
-    Svn, // Subversion
-    Bzr, // Bazaar
-};
-
-// ============================================================
-// Install options (--reinstall, etc.)
-// ============================================================
-
-struct InstallOptions {
-    bool reinstall = false;
-    bool reinstall_package = false;
-    std::vector<std::string> reinstall_packages;
-    bool no_deps = false;
-    bool refresh = false;
-    std::vector<std::string> refresh_packages;
-};
-
-// ============================================================
-// Package options
-// ============================================================
-
-struct PackageOptions {
-    std::vector<std::string> packages; // --package
-};
-
-// ============================================================
-// Extras
-// ============================================================
-
-struct ExtrasSpecification {
-    std::vector<std::string> extras;  // --extra
-    bool all_extras = false;          // --all-extras
-    bool no_default_features = false; // --no-default-extras
-};
-
-// ============================================================
-// Proxy URL
-// ============================================================
-
-struct ProxyUrl {
-    std::optional<std::string> http;
-    std::optional<std::string> https;
-};
-
-// ============================================================
-// Env file
-// ============================================================
-
-struct EnvFile {
-    std::optional<std::string> path; // --env-file path
-};
-
-// ============================================================
-// Torch backend (for PyTorch-specific resolution)
-// ============================================================
-
-enum class TorchBackend {
+enum class TorchBackend : std::uint8_t {
     Cpu,
     Cu118,
     Cu121,
     Cu124,
     Rocm,
+};
+
+// ============================================================
+// TrustedPublishing (совместимость: и enum, и флаг)
+// ============================================================
+
+struct TrustedPublishingConfig {
+    TrustedPublishing mode{TrustedPublishing::Automatic};
+    bool enabled = true;
+    bool operator==(const TrustedPublishingConfig&) const = default;
 };
 
 // ============================================================
@@ -365,7 +49,8 @@ struct Configuration {
     IndexStrategy index_strategy = IndexStrategy::FirstIndex;
     ResolutionMode resolution = ResolutionMode::Highest;
     PreReleaseMode prerelease = PreReleaseMode::IfNecessary;
-    ForkStrategy fork_strategy = ForkStrategy::Off;
+    PrereleaseMode prerelease_mode = PrereleaseMode::IfNecessary;
+    ForkStrategy fork_strategy = ForkStrategy::Fewest;
 
     // Build
     BuildOptions build_options;
@@ -374,20 +59,22 @@ struct Configuration {
 
     // Python
     PythonPreference python_preference = PythonPreference::Managed;
-    std::optional<std::string> python_managed_version; // --python
-    bool system_python = false;                         // --system
-    bool break_system_packages = false;                 // --break-system-packages
+    std::optional<std::string> python_managed_version;
+    bool system_python = false;
+    bool break_system_packages = false;
 
     // Concurrency
-    Concurrency concurrency;
+    Concurrency concurrency = concurrency_from_env();
 
     // Cache & offline
     std::optional<std::string> cache_dir;
     bool no_cache = false;
     bool offline = false;
 
-    // Constraints
+    // Constraints / Overrides / Excludes
     Constraints constraints;
+    Overrides overrides;
+    Excludes excludes;
 
     // Hashes
     HashCheckingMode require_hashes = HashCheckingMode::Disabled;
@@ -403,8 +90,10 @@ struct Configuration {
     // Preview
     PreviewMode preview = PreviewMode::Disabled;
 
-    // Dependency groups
+    // Dependency groups & Extras
     DependencyGroups dep_groups;
+    ExtrasSpecification extras_spec;
+    NoSources no_sources;
 
     // Editable
     EditableMode editable = EditableMode::Editable;
@@ -428,7 +117,7 @@ struct Configuration {
     bool compile_bytecode = false;
     bool no_progress = false;
     bool no_editable = false;
-    bool no_sources = false;
+    bool no_sources_flag = false;
 
     // Required version for self-update
     std::optional<RequiredVersion> required_version;
@@ -437,13 +126,14 @@ struct Configuration {
     TargetTriple target_triple;
 
     // Project build backend
-    ProjectBuildBackend project_build_backend = ProjectBuildBackend::Default;
+    ProjectBuildBackend project_build_backend = ProjectBuildBackend::Uv;
 
     // Dry run
     DryRun dry_run = DryRun::Disabled;
 
     // Trusted publishing
-    TrustedPublishing trusted_publishing;
+    TrustedPublishing trusted_publishing = TrustedPublishing::Automatic;
+    bool trusted_publishing_enabled = false;
 
     // Env file
     EnvFile env_file;
@@ -454,6 +144,7 @@ struct Configuration {
 
     // Insecure hosts
     std::vector<std::string> insecure_host;
+    std::vector<TrustedHost> trusted_hosts;
     bool insecure_no_zip_validation = false;
 
     // Tool dir
@@ -481,32 +172,9 @@ struct Configuration {
 
     // Self update
     std::optional<std::string> github_token;
-};
 
-// ============================================================
-// Helper: load default concurrency from environment
-// ============================================================
-inline Concurrency concurrency_from_env() {
-    Concurrency c;
-    auto env_dl = yv::statics::parse_boolish_environment_variable(std::string(yv::statics::EnvVars::UV_CONCURRENT_DOWNLOADS));
-    if (env_dl) {
-        const char* dl = std::getenv(yv::statics::EnvVars::UV_CONCURRENT_DOWNLOADS.data());
-        if (dl) {
-            auto v = std::stoul(dl);
-            if (v > 0) c.downloads = v;
-        }
-    }
-    const char* bl = std::getenv(yv::statics::EnvVars::UV_CONCURRENT_BUILDS.data());
-    if (bl) {
-        auto v = std::stoul(bl);
-        if (v > 0) c.builds = v;
-    }
-    const char* in = std::getenv(yv::statics::EnvVars::UV_CONCURRENT_INSTALLS.data());
-    if (in) {
-        auto v = std::stoul(in);
-        if (v > 0) c.installs = v;
-    }
-    return c;
-}
+    // Package options
+    PackageOptions package_options;
+};
 
 } // namespace yv::configuration

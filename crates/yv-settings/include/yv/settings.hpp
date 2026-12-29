@@ -1,16 +1,29 @@
 #pragma once
+
+// yv-settings.hpp: зонтичный заголовок крейта yv-settings.
+// Объединяет новые модульные заголовки (combine.hpp, options.hpp, parse.hpp)
+// и сохраняет обратную совместимость со структурой ConfigSettings.
+
+#include "yv/settings/combine.hpp"
+#include "yv/settings/options.hpp"
+#include "yv/settings/parse.hpp"
+
+#include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
-#include <optional>
-#include <cstdint>
 
 namespace yv::settings {
 
+// ============================================================================
+// Обратная совместимость с существующим API ConfigSettings
+// ============================================================================
+
 struct Concurrency {
-    uint32_t downloads{50};
-    uint32_t builds{4};
-    uint32_t installs{8};
+    std::uint32_t downloads{50};
+    std::uint32_t builds{4};
+    std::uint32_t installs{8};
 };
 
 enum class LinkMode { Clone, Copy, Hardlink, Symlink };
@@ -58,7 +71,11 @@ struct ConfigSettings {
     IndexStrategy index_strategy;
     SourceStrategy source_strategy;
 
+    /// Построить конфигурацию по умолчанию (совместимость с legacy-вызовами).
     static ConfigSettings defaults();
+
+    /// Преобразовать итоговую структуру ResolvedSettings в ConfigSettings.
+    static ConfigSettings from_resolved(const ResolvedSettings& resolved);
 };
 
 } // namespace yv::settings
