@@ -541,8 +541,11 @@ static void test_auth() {
         CHECK(!is_path_prefix("/simple", "/simpleevil"));
         CHECK(!is_path_prefix("/simple", "/simple-evil"));
         CHECK(!is_path_prefix("/simple", "/simpl"));
-        CHECK_EQ(*strip_path_prefix("/files", "/files//wheel.whl"), "/wheel.whl");
-        CHECK_EQ(*strip_path_prefix("/files/", "/files"), "");
+        // Точное соответствие uv-auth/src/index.rs::test_strip_path_prefix:
+        CHECK(strip_path_prefix("/files", "/files").value() == "");
+        CHECK(!strip_path_prefix("/files/", "/files").has_value());
+        CHECK(strip_path_prefix("/files/", "/files//wheel.whl").value() == "/wheel.whl");
+        CHECK(strip_path_prefix("/files", "/files//wheel.whl").value() == "/wheel.whl");
     }
 
     // Service parsing & validation
