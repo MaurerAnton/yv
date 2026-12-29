@@ -43,9 +43,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: build/_deps
-          key: yv-deps-v1-${{ runner.os }}-${{ hashFiles('CMakeLists.txt') }}
+          key: yv-deps-v2-${{ runner.os }}
           restore-keys: |
-            yv-deps-v1-${{ runner.os }}-
+            yv-deps-v2-${{ runner.os }}-
 
       - name: Cache ccache
         uses: actions/cache@v4

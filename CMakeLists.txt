@@ -12,10 +12,26 @@ set(YV_CRATES_DIR ${CMAKE_SOURCE_DIR}/crates)
 include_directories(${YV_INCLUDE_DIR})
 
 # ---- System Dependencies ----
+find_package(Threads REQUIRED)
 find_package(CURL REQUIRED)
+find_package(OpenSSL REQUIRED)
+find_package(ZLIB REQUIRED)
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(LIBARCHIVE IMPORTED_TARGET libarchive)
+pkg_check_modules(LIBZSTD IMPORTED_TARGET libzstd)
+pkg_check_modules(LIBLZMA IMPORTED_TARGET liblzma)
+pkg_check_modules(LIBGIT2 IMPORTED_TARGET libgit2)
+find_package(BZip2)
 
 # ---- FetchContent Dependencies ----
 include(FetchContent)
+set(FETCHCONTENT_QUIET ON)
+set(JSON_BuildTests OFF CACHE INTERNAL "")
+set(CLI11_BUILD_TESTS OFF CACHE INTERNAL "")
+set(CLI11_BUILD_EXAMPLES OFF CACHE INTERNAL "")
+set(TOML11_BUILD_TESTS OFF CACHE INTERNAL "")
+set(SPDLOG_BUILD_EXAMPLE OFF CACHE INTERNAL "")
+set(HTTPLIB_TEST OFF CACHE INTERNAL "")
 
 # nlohmann/json
 FetchContent_Declare(nlohmann_json
