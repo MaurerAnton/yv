@@ -422,7 +422,7 @@ yv::command_support::ExitStatus pip_install(
         const fs::path work_dir = detail::effective_dir(global, cwd);
         std::optional<std::string> py_opt =
             !args.python.empty() ? std::optional<std::string>(args.python[0]) : std::nullopt;
-        auto env = detail::discover_pip_environment(py_opt, args.system, work_dir);
+        auto env = detail::discover_pip_environment(py_opt, args.system, work_dir, args.system);
         auto cache = yv::cache::Cache::from_settings(global.no_cache, global.cache_dir);
 
         const auto index_locations = detail::build_index_locations(global.index);
@@ -543,7 +543,7 @@ yv::command_support::ExitStatus pip_uninstall(
         }
 
         const fs::path work_dir = detail::effective_dir(global, cwd);
-        auto env = detail::discover_pip_environment(std::nullopt, args.system, work_dir);
+        auto env = detail::discover_pip_environment(std::nullopt, args.system, work_dir, args.system);
         auto sp = env.site_packages();
 
         std::vector<std::string> targets = args.packages;

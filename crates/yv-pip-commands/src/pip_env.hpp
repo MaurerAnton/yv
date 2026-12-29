@@ -128,13 +128,14 @@ inline yv::resolver::PrereleaseMode convert_prerelease_mode(yv::cli::PrereleaseM
 
 /// Найти целевое окружение Python для `yv pip ...`:
 /// 1. Явный `--python` (путь к venv или бинарю python, или запрос версии)
-/// 2. `VIRTUAL_ENV` (если не `--system`)
-/// 3. `.venv` в текущей/родительской директории (если не `--system`)
-/// 4. Системный интерпретатор (только при `allow_system == true`).
+/// 2. `VIRTUAL_ENV` (если не задан явный `--system`)
+/// 3. `.venv` в текущей/родительской директории (если не задан явный `--system`)
+/// 4. Системный интерпретатор (при `explicit_system == true` или как фолбэк при `allow_system == true`).
 inline yv::env_ops::PythonEnvironment discover_pip_environment(
     const std::optional<std::string>& python_opt,
     bool allow_system,
-    const fs::path& work_dir) {
+    const fs::path& work_dir,
+    bool explicit_system = false) {
     std::error_code ec;
 
     auto from_interpreter = [](const yv::python::Interpreter& interp) {
@@ -171,8 +172,8 @@ inline yv::env_ops::PythonEnvironment discover_pip_environment(
         throw std::runtime_error("Failed to locate Python interpreter `" + *python_opt + "`");
     }
 
-    // 2. Активный VIRTUAL_ENV
-    if (!allow_system) {
+    // 2. Активный VIRTUAL_ENV и обнаружение `.venv` (если не передан явный `--system`)
+    if (!explicit_system) {
         if (const char* venv = std::getenv("VIRTUAL_ENV"); venv != nullptr && *venv != '\0') {
             fs::path vp(venv);
             if (yv::python::is_valid_virtualenv_root(vp)) {
@@ -187,7 +188,7 @@ inline yv::env_ops::PythonEnvironment discover_pip_environment(
     }
 
     // 4. Системный интерпретатор (если разрешено или как последний фолбэк для read-only инспекции)
-    if (allow_system) {
+    if (allow_system || explicit_system) {
         auto def = yv::python::Interpreter::find_default_python();
         if (def.has_value()) {
             return from_interpreter(*def);
