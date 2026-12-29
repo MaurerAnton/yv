@@ -51,6 +51,14 @@ inline bool run_parse(CLI::App& app,
                       const std::vector<std::string>& tokens,
                       GlobalScope& scope,
                       std::string& error) {
+    // Повторяемые именованные опции (std::vector) должны принимать ровно 1 значение на флаг
+    // (паритет с clap в uv), чтобы не поглощать следующие за ними позиционные аргументы.
+    for (CLI::Option* opt : app.get_options()) {
+        if (!opt->get_positional() && opt->get_expected_min() >= 1 &&
+            (opt->get_expected_max() > 1 || opt->get_expected_max() < 0)) {
+            opt->expected(1);
+        }
+    }
     try {
         // CLI11::App::parse(std::vector<std::string>&) ожидает токены в обратном порядке (pop_back).
         std::vector<std::string> mutable_tokens(tokens.rbegin(), tokens.rend());
