@@ -47,8 +47,9 @@ jobs:
           restore-keys: |
             yv-deps-v2-${{ runner.os }}-
 
-      - name: Cache ccache
-        uses: actions/cache@v4
+      - name: Restore ccache
+        id: ccache-restore
+        uses: actions/cache/restore@v4
         with:
           path: ~/.cache/ccache
           key: yv-ccache-${{ runner.os }}-${{ github.sha }}
@@ -84,6 +85,13 @@ jobs:
           export PATH="$HOME/.local/bin:$PATH"
           uv --version
           python3 tests/e2e/run_e2e.py --yv-bin build/bin/yv --uv-bin "$(which uv)"
+
+      - name: Save ccache
+        if: always() && steps.ccache-restore.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/ccache
+          key: yv-ccache-${{ runner.os }}-${{ github.sha }}
 
       - name: Codebase metrics summary
         if: always()

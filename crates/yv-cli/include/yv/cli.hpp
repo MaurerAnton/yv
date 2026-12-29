@@ -29,7 +29,8 @@ inline constexpr bool is_variant_alternative_v = is_variant_alternative<T, Varia
 // Удобная обёртка: возвращает указатель на конкретный тип подкоманды.
 template <typename T>
 const T* get_if(const CliResult& result) {
-    if constexpr (detail::is_variant_alternative_v<T, Command>) {
+    using TopVariant = std::decay_t<decltype(result.command)>;
+    if constexpr (detail::is_variant_alternative_v<T, TopVariant>) {
         if (const auto* direct = std::get_if<T>(&result.command)) {
             return direct;
         }
