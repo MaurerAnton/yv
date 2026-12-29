@@ -10,33 +10,39 @@ namespace yv::configuration {
 
 namespace {
 
+/// Соответствие смещения внутри блока manylinux (2014, 217, 228, 231..240) реальной минорной версии glibc.
+constexpr std::uint16_t kManylinuxMinors[13] = {17, 17, 28, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40};
+
+/// Индекс внутри блока manylinux (начиная с *2014 = 0, *217 = 1, *228 = 2, *231 = 3..*240 = 12).
+std::optional<int> manylinux_offset_for_minor(std::uint16_t minor) {
+    if (minor == 17) return 1;
+    if (minor == 28) return 2;
+    if (minor >= 31 && minor <= 40) return 3 + static_cast<int>(minor - 31);
+    return std::nullopt;
+}
+
 /// Преобразовать `(arch_prefix, minor)` в конкретный вариант manylinux.
 std::optional<TargetTripleKind> manylinux_variant_for(std::string_view arch, std::uint16_t minor) {
-    if (minor == 17) {
-        if (arch == "x86_64") return TargetTripleKind::X8664Manylinux2014;
-        if (arch == "aarch64") return TargetTripleKind::Aarch64Manylinux2014;
-        if (arch == "s390x") return TargetTripleKind::S390XManylinux2014;
-        if (arch == "ppc64le" || arch == "powerpc64le") return TargetTripleKind::Powerpc64LeManylinux2014;
+    if (arch == "loongarch64") {
+        if (minor >= 36 && minor <= 40) {
+            return static_cast<TargetTripleKind>(
+                static_cast<int>(TargetTripleKind::LoongArch64Manylinux236) + (minor - 36));
+        }
+        return std::nullopt;
     }
-    if (arch == "x86_64" && minor >= 17 && minor <= 40) {
-        return static_cast<TargetTripleKind>(
-            static_cast<int>(TargetTripleKind::X8664Manylinux217) + (minor - 17));
+    auto offset = manylinux_offset_for_minor(minor);
+    if (!offset) return std::nullopt;
+    if (arch == "x86_64") {
+        return static_cast<TargetTripleKind>(static_cast<int>(TargetTripleKind::X8664Manylinux2014) + *offset);
     }
-    if (arch == "aarch64" && minor >= 17 && minor <= 40) {
-        return static_cast<TargetTripleKind>(
-            static_cast<int>(TargetTripleKind::Aarch64Manylinux217) + (minor - 17));
+    if (arch == "aarch64") {
+        return static_cast<TargetTripleKind>(static_cast<int>(TargetTripleKind::Aarch64Manylinux2014) + *offset);
     }
-    if (arch == "s390x" && minor >= 17 && minor <= 40) {
-        return static_cast<TargetTripleKind>(
-            static_cast<int>(TargetTripleKind::S390XManylinux217) + (minor - 17));
+    if (arch == "s390x") {
+        return static_cast<TargetTripleKind>(static_cast<int>(TargetTripleKind::S390XManylinux2014) + *offset);
     }
-    if ((arch == "ppc64le" || arch == "powerpc64le") && minor >= 17 && minor <= 40) {
-        return static_cast<TargetTripleKind>(
-            static_cast<int>(TargetTripleKind::Powerpc64LeManylinux217) + (minor - 17));
-    }
-    if ((arch == "loongarch64") && minor >= 36 && minor <= 40) {
-        return static_cast<TargetTripleKind>(
-            static_cast<int>(TargetTripleKind::LoongArch64Manylinux236) + (minor - 36));
+    if (arch == "ppc64le" || arch == "powerpc64le") {
+        return static_cast<TargetTripleKind>(static_cast<int>(TargetTripleKind::Powerpc64LeManylinux2014) + *offset);
     }
     return std::nullopt;
 }
@@ -60,37 +66,22 @@ std::optional<std::pair<std::string_view, std::uint16_t>> parse_manylinux_token(
 /// Построить каноническую строку для manylinux-варианта.
 std::string manylinux_to_string(TargetTripleKind kind) {
     auto emit = [](std::string_view arch, std::uint16_t minor) {
-        if (minor == 17) {
-            return "manylinux_2_17_" + std::string(arch);
-        }
         return std::string(arch) + "-manylinux_2_" + std::to_string(minor);
     };
-    auto probe = [&](std::string_view arch, TargetTripleKind first, std::uint16_t first_minor) -> std::optional<std::string> {
+    auto probe = [&](std::string_view arch, TargetTripleKind first) -> std::optional<std::string> {
         const int diff = static_cast<int>(kind) - static_cast<int>(first);
-        if (diff >= 0 && diff <= 23) {
-            return emit(arch, static_cast<std::uint16_t>(first_minor + diff));
+        if (diff >= 0 && diff < 13) {
+            return emit(arch, kManylinuxMinors[diff]);
         }
         return std::nullopt;
     };
-    if (auto s = probe("x86_64", TargetTripleKind::X8664Manylinux2014, 17)) {
-        // Переписать manylinux2014 алиас в каноническую форму x86_64-manylinux_2_17.
-        if (*s == "manylinux_2_17_x86_64") return "x86_64-manylinux_2_17";
-        return *s;
-    }
-    if (auto s = probe("aarch64", TargetTripleKind::Aarch64Manylinux2014, 17)) {
-        if (*s == "manylinux_2_17_aarch64") return "aarch64-manylinux_2_17";
-        return *s;
-    }
-    if (auto s = probe("s390x", TargetTripleKind::S390XManylinux2014, 17)) {
-        if (*s == "manylinux_2_17_s390x") return "s390x-manylinux_2_17";
-        return *s;
-    }
-    if (auto s = probe("ppc64le", TargetTripleKind::Powerpc64LeManylinux2014, 17)) {
-        if (*s == "manylinux_2_17_ppc64le") return "powerpc64le-manylinux_2_17";
-        return *s;
-    }
-    if (auto s = probe("loongarch64", TargetTripleKind::LoongArch64Manylinux236, 36)) {
-        return *s;
+    if (auto s = probe("x86_64", TargetTripleKind::X8664Manylinux2014)) return *s;
+    if (auto s = probe("aarch64", TargetTripleKind::Aarch64Manylinux2014)) return *s;
+    if (auto s = probe("s390x", TargetTripleKind::S390XManylinux2014)) return *s;
+    if (auto s = probe("powerpc64le", TargetTripleKind::Powerpc64LeManylinux2014)) return *s;
+    const int la_diff = static_cast<int>(kind) - static_cast<int>(TargetTripleKind::LoongArch64Manylinux236);
+    if (la_diff >= 0 && la_diff <= 4) {
+        return emit("loongarch64", static_cast<std::uint16_t>(36 + la_diff));
     }
     return "";
 }

@@ -264,14 +264,26 @@ GitOid GitRepository::resolve(const GitReference& reference) const {
         case GitReference::Kind::Tag:
             // ^0 разворачивает аннотированный тег и проверяет, что объект — коммит.
             oid = rev_parse("refs/remotes/origin/tags/" + reference.value + "^0");
+            if (!oid.has_value()) {
+                oid = rev_parse("refs/tags/" + reference.value + "^0");
+            }
             break;
         case GitReference::Kind::Branch:
             oid = rev_parse("origin/" + reference.value + "^0");
+            if (!oid.has_value()) {
+                oid = rev_parse("refs/heads/" + reference.value + "^0");
+            }
             break;
         case GitReference::Kind::BranchOrTag:
             oid = rev_parse("origin/" + reference.value + "^0");
             if (!oid.has_value()) {
                 oid = rev_parse("refs/remotes/origin/tags/" + reference.value + "^0");
+            }
+            if (!oid.has_value()) {
+                oid = rev_parse("refs/heads/" + reference.value + "^0");
+            }
+            if (!oid.has_value()) {
+                oid = rev_parse("refs/tags/" + reference.value + "^0");
             }
             break;
         case GitReference::Kind::BranchOrTagOrCommit:
@@ -280,11 +292,20 @@ GitOid GitRepository::resolve(const GitReference& reference) const {
                 oid = rev_parse("refs/remotes/origin/tags/" + reference.value + "^0");
             }
             if (!oid.has_value()) {
+                oid = rev_parse("refs/heads/" + reference.value + "^0");
+            }
+            if (!oid.has_value()) {
+                oid = rev_parse("refs/tags/" + reference.value + "^0");
+            }
+            if (!oid.has_value()) {
                 oid = rev_parse(reference.value + "^0");
             }
             break;
         case GitReference::Kind::DefaultBranch:
             oid = rev_parse("refs/remotes/origin/HEAD");
+            if (!oid.has_value()) {
+                oid = rev_parse("HEAD");
+            }
             break;
         case GitReference::Kind::NamedRef:
             oid = rev_parse(reference.value + "^0");

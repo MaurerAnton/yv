@@ -299,8 +299,9 @@ static bool is_valid_ipv6_inner(std::string_view s) {
     while (i < s.size()) {
         if (s[i] == ':') {
             if (seen_double_colon) return false;
+            if (i + 1 >= s.size() || s[i + 1] != ':') return false;
             seen_double_colon = true;
-            ++i;
+            i += 2;
             if (i < s.size() && s[i] == ':') return false;
             continue;
         }
@@ -320,10 +321,12 @@ static bool is_valid_ipv6_inner(std::string_view s) {
         if (i < s.size()) {
             if (s[i] != ':') return false;
             ++i;
-            if (i < s.size() && s[i] == ':') {
+            if (i == s.size()) return false;
+            if (s[i] == ':') {
                 if (seen_double_colon) return false;
                 seen_double_colon = true;
                 ++i;
+                if (i < s.size() && s[i] == ':') return false;
             }
         }
     }

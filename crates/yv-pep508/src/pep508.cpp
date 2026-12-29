@@ -353,7 +353,8 @@ std::optional<std::string> parse_name(detail::Cursor& c) {
     c.eat_whitespace();
     if (c.is_done()) return std::nullopt;
     char first = c.peek_char().value();
-    if (!std::isalnum(static_cast<unsigned char>(first))) return std::nullopt;
+    // Поддерживаем также устаревшие имена пакетов, начинающиеся с `_` (как в апстриме uv-pep508).
+    if (!std::isalnum(static_cast<unsigned char>(first)) && first != '_') return std::nullopt;
 
     size_t start = c.pos();
     ++c;
@@ -363,7 +364,7 @@ std::optional<std::string> parse_name(detail::Cursor& c) {
         else break;
     }
     auto slice = c.slice(start, c.pos() - start);
-    return to_lower_ascii(slice);
+    return std::string(slice);
 }
 
 std::vector<std::string> parse_extras(detail::Cursor& c) {

@@ -284,22 +284,33 @@ bool BuildBackendSettings::is_default_excluded(const std::filesystem::path& rela
 bool BuildBackendSettings::should_include_in_wheel(const std::filesystem::path& relative_path,
                                                    bool is_dir) const {
     auto generic = relative_path.generic_string();
+    auto fname = relative_path.filename().generic_string();
+    auto matches_glob = [&](const yv::globfilter::PortableGlob& g) {
+        if (g.is_match(std::string_view(generic)) || (is_dir && g.can_match_descendant(generic))) {
+            return true;
+        }
+        // Паттерны без `/` (например `*.txt`) матчатся по имени файла на любой глубине (как в uv-build-backend)
+        if (g.pattern().find('/') == std::string::npos && !fname.empty()) {
+            return g.is_match(std::string_view(fname));
+        }
+        return false;
+    };
     if (is_default_excluded(relative_path, is_dir)) {
         return false;
     }
     for (const auto& g : wheel_exclude) {
-        if (g.is_match(std::string_view(generic)) || (is_dir && g.can_match_descendant(generic))) {
+        if (matches_glob(g)) {
             return false;
         }
     }
     for (const auto& g : source_exclude) {
-        if (g.is_match(std::string_view(generic)) || (is_dir && g.can_match_descendant(generic))) {
+        if (matches_glob(g)) {
             return false;
         }
     }
     if (!source_include.empty()) {
         for (const auto& g : source_include) {
-            if (g.is_match(std::string_view(generic)) || (is_dir && g.can_match_descendant(generic))) {
+            if (matches_glob(g)) {
                 return true;
             }
         }
@@ -311,29 +322,39 @@ bool BuildBackendSettings::should_include_in_wheel(const std::filesystem::path& 
 bool BuildBackendSettings::should_include_in_sdist(const std::filesystem::path& relative_path,
                                                    bool is_dir) const {
     auto generic = relative_path.generic_string();
+    auto fname = relative_path.filename().generic_string();
+    auto matches_glob = [&](const yv::globfilter::PortableGlob& g) {
+        if (g.is_match(std::string_view(generic)) || (is_dir && g.can_match_descendant(generic))) {
+            return true;
+        }
+        if (g.pattern().find('/') == std::string::npos && !fname.empty()) {
+            return g.is_match(std::string_view(fname));
+        }
+        return false;
+    };
     if (is_default_excluded(relative_path, is_dir)) {
         return false;
     }
     for (const auto& g : sdist_exclude) {
-        if (g.is_match(std::string_view(generic)) || (is_dir && g.can_match_descendant(generic))) {
+        if (matches_glob(g)) {
             return false;
         }
     }
     for (const auto& g : source_exclude) {
-        if (g.is_match(std::string_view(generic)) || (is_dir && g.can_match_descendant(generic))) {
+        if (matches_glob(g)) {
             return false;
         }
     }
     if (!source_include.empty()) {
         for (const auto& g : source_include) {
-            if (g.is_match(std::string_view(generic)) || (is_dir && g.can_match_descendant(generic))) {
+            if (matches_glob(g)) {
                 return true;
             }
         }
     }
     if (!sdist_include.empty()) {
         for (const auto& g : sdist_include) {
-            if (g.is_match(std::string_view(generic)) || (is_dir && g.can_match_descendant(generic))) {
+            if (matches_glob(g)) {
                 return true;
             }
         }

@@ -211,6 +211,24 @@ std::optional<yv::VersionSpecifiers> parse_requires_python_attr(std::string_view
     }
 }
 
+bool insert_lenient_hash_kv(yv::pypi::Hashes& hashes, std::string_view part) {
+    auto eq = part.find('=');
+    if (eq == std::string_view::npos) return false;
+    std::string algo = lower_ascii(trim_sv(part.substr(0, eq)));
+    std::string_view val = trim_sv(part.substr(eq + 1));
+    if (val.empty()) return false;
+    for (char c : val) {
+        if (!std::isxdigit(static_cast<unsigned char>(c))) return false;
+    }
+    std::string hex = lower_ascii(val);
+    if (algo == "md5") { hashes.md5 = yv::SmallString(std::move(hex)); return true; }
+    if (algo == "sha256") { hashes.sha256 = yv::SmallString(std::move(hex)); return true; }
+    if (algo == "sha384") { hashes.sha384 = yv::SmallString(std::move(hex)); return true; }
+    if (algo == "sha512") { hashes.sha512 = yv::SmallString(std::move(hex)); return true; }
+    if (algo == "blake2b") { hashes.blake2b = yv::SmallString(std::move(hex)); return true; }
+    return false;
+}
+
 yv::pypi::CoreMetadataField parse_core_metadata_attr(std::string_view raw) {
     std::string l = lower_ascii(trim_sv(raw));
     if (l.empty() || l == "true") {
@@ -228,11 +246,19 @@ yv::pypi::CoreMetadataField parse_core_metadata_attr(std::string_view raw) {
         std::string_view part = (comma == std::string_view::npos)
                                     ? r.substr(start)
                                     : r.substr(start, comma - start);
-        auto parsed = yv::pypi::Hashes::parse_fragment(trim_sv(part));
-        for (const auto& [algo, digest] : parsed.items()) {
-            auto hd = yv::pypi::HashDigest::try_parse(std::string(algo) + "=" + std::string(digest));
-            if (std::holds_alternative<yv::pypi::HashDigest>(hd)) {
-                hashes.insert(std::get<yv::pypi::HashDigest>(hd));
+        std::string_view trimmed = trim_sv(part);
+        if (!trimmed.empty()) {
+            try {
+                auto parsed = yv::pypi::Hashes::parse_fragment(trimmed);
+                for (const auto& [algo, digest] : parsed.items()) {
+                    auto hd = yv::pypi::HashDigest::try_parse(std::string(algo) + "=" + std::string(digest));
+                    if (std::holds_alternative<yv::pypi::HashDigest>(hd)) {
+                        hashes.insert(std::get<yv::pypi::HashDigest>(hd));
+                    }
+                }
+            } catch (...) {
+                // Мягкий разбор нестандартных/укороченных хэшей из PEP 503 HTML-атрибутов
+                insert_lenient_hash_kv(hashes, trimmed);
             }
         }
         if (comma == std::string_view::npos) break;
@@ -327,8 +353,22 @@ SimpleDetailHTML SimpleDetailHTML::parse(std::string_view text, const yv::Displa
 
         // Хэш из URL fragment (#sha256=... / #md5=...)
         if (!fragment.empty()) {
-            if (auto parsed_frag = yv::pypi::Hashes::parse_url_fragment(fragment)) {
-                meta.hashes = std::move(*parsed_frag);
+            try {
+                if (auto parsed_frag = yv::pypi::Hashes::parse_url_fragment(fragment)) {
+                    meta.hashes = std::move(*parsed_frag);
+                }
+            } catch (...) {
+                // Мягкий разбор параметров фрагмента, если длина hex нестандартна
+                std::size_t pos = 0;
+                while (pos <= fragment.size()) {
+                    auto amp = fragment.find('&', pos);
+                    std::string_view part = (amp == std::string_view::npos)
+                                                ? fragment.substr(pos)
+                                                : fragment.substr(pos, amp - pos);
+                    insert_lenient_hash_kv(meta.hashes, part);
+                    if (amp == std::string_view::npos) break;
+                    pos = amp + 1;
+                }
             }
         }
 

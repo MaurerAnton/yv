@@ -166,16 +166,32 @@ std::string BuiltDist::filename() const {
 }
 
 std::optional<yv::filename::WheelFilename> BuiltDist::parsed_filename() const {
+    auto try_parse_fallback = [](const std::optional<yv::filename::WheelFilename>& cached,
+                                 const std::string& raw_filename)
+        -> std::optional<yv::filename::WheelFilename> {
+        if (cached.has_value()) return cached;
+        if (!raw_filename.empty()) {
+            auto parsed = yv::filename::WheelFilename::parse(raw_filename);
+            if (auto* wf = std::get_if<yv::filename::WheelFilename>(&parsed)) {
+                return *wf;
+            }
+        }
+        return std::nullopt;
+    };
     if (is_registry()) {
         const auto& r = as_registry();
         if (!r.wheels.empty() && r.best_wheel_index < r.wheels.size()) {
-            return r.best_wheel().parsed_filename;
+            return try_parse_fallback(r.best_wheel().parsed_filename, r.best_wheel().filename);
         }
         return std::nullopt;
     }
-    if (is_direct_url()) return as_direct_url().parsed_filename;
-    if (is_path()) return as_path().parsed_filename;
-    return as_git_path().parsed_filename;
+    if (is_direct_url()) {
+        return try_parse_fallback(as_direct_url().parsed_filename, as_direct_url().filename);
+    }
+    if (is_path()) {
+        return try_parse_fallback(as_path().parsed_filename, as_path().filename);
+    }
+    return try_parse_fallback(as_git_path().parsed_filename, as_git_path().filename);
 }
 
 std::optional<yv::Version> BuiltDist::version() const {

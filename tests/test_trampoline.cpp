@@ -52,14 +52,14 @@ void test_trailer_roundtrip() {
 }
 
 void test_quoting_and_skip_argument() {
-    // Кавычки внутри пути заменяются на """" по логике bounce.rs.
+    // Кавычки внутри пути заменяются на """ (3 двойные кавычки) по логике bounce.rs.
     std::string cmd;
     push_quoted_path(cmd, "C:/Program Files/Python/python.exe");
     assert(cmd == "\"C:/Program Files/Python/python.exe\"");
 
     std::string quoted;
     push_quoted_path(quoted, "C:/a\"b/python.exe");
-    assert(quoted == "\"C:/a\"\"\"\"b/python.exe\"");
+    assert(quoted == "\"C:/a\"\"\"b/python.exe\"");
 
     // skip_one_argument разбирает простые и кавычные argv[0].
     assert(skip_one_argument("prog.exe --flag value") == " --flag value");

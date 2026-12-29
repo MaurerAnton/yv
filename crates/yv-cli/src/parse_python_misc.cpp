@@ -21,13 +21,13 @@ PythonListArgs parse_python_list(const std::vector<std::string>& tokens,
     attach_globals(app, scope);
     app.add_flag("--all-versions", args.all_versions, "List all Python versions, including old ones");
     app.add_flag("--all", args.all, "List all Python versions");
-    app.add_flag("--managed-python", args.managed_python, "Only include managed Python versions");
     app.add_flag("--system", args.system, "Only include system Python versions");
     app.add_flag("--only-installed", args.only_installed, "Only include installed Python versions");
     app.add_flag("--only-downloads", args.only_downloads, "Only include downloadable Python versions");
     app.add_flag("--show-urls", args.show_urls, "Show the URLs of available Python downloads");
     app.add_option("-o,--output-format", args.output_format, "Output format");
     if (!run_parse(app, tokens, scope, error)) return {};
+    args.managed_python = global.managed_python;
     return args;
 }
 
@@ -259,7 +259,7 @@ BuildBackendArgs parse_build_backend(const std::string& sub,
     app.add_option("--wheel-directory", args.wheel_directory, "The wheel directory");
     app.add_option("--metadata-directory", args.metadata_directory, "The metadata directory");
     app.add_option("--sdist-directory", args.sdist_directory, "The sdist directory");
-    app.add_option("-C,--config-setting", args.config_settings, "Settings to pass to the build backend");
+    app.add_option("--config-setting", args.config_settings, "Settings to pass to the build backend");
     if (!run_parse(app, tokens, scope, error)) return {};
     return args;
 }

@@ -509,9 +509,9 @@ void test_dist_filename() {
         assert(df->filetype() == "sdist");
         assert(df->to_string() == "my_package-0.1.0.tar.gz");
     }
-    // Нормализованный разбор без подсказки
+    // Нормализованный разбор без подсказки (PEP 427: wheel использует `_`, sdist допускает `-`)
     {
-        auto df = DistFilename::try_from_normalized_filename("my-package-1.2.3-py3-none-any.whl");
+        auto df = DistFilename::try_from_normalized_filename("my_package-1.2.3-py3-none-any.whl");
         assert(df.has_value() && df->is_wheel());
         auto sd = DistFilename::try_from_normalized_filename("my-package-1.2.3.tar.gz");
         assert(sd.has_value() && sd->is_source());

@@ -179,11 +179,11 @@ void Conflicts::expand_transitive_group_includes(const PackageName& package,
     std::map<std::size_t, std::set<ConflictItem>> substitutions;
     for (std::size_t u : topo) {
         if (node_canonical[u].empty()) continue;
-        ConflictItem neighbor_item = ConflictItem::make_group(package, all_groups[u]);
         for (std::size_t v : adj[u]) {
+            ConflictItem includer_item = ConflictItem::make_group(package, all_groups[v]);
             for (std::size_t cid : node_canonical[u]) {
                 node_canonical[v].insert(cid);
-                substitutions[cid].insert(neighbor_item);
+                substitutions[cid].insert(includer_item);
             }
         }
     }

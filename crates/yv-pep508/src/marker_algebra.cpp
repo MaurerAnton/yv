@@ -47,12 +47,28 @@ struct Conjunction {
 /// Дизъюнктивная нормальная форма: пустой вектор = FALSE; пустая конъюнкция = TRUE.
 using Dnf = std::vector<Conjunction>;
 
+/// Преобразовать версионный маркер в точный интервал VersionRanges (без PEP 440 prerelease-разрывов,
+/// по семантике прямого сравнения версий в PEP 508 / uv-pep508 algebra.rs).
+VersionRanges marker_spec_to_range(const VersionSpecifier& spec) {
+    const auto& v = spec.get_version();
+    switch (spec.get_operator()) {
+        case Operator::LessThan:         return VersionRanges::strictly_upper_bounded(v);
+        case Operator::LessThanEqual:    return VersionRanges::upper_bounded(v);
+        case Operator::GreaterThan:      return VersionRanges::strictly_lower_bounded(v);
+        case Operator::GreaterThanEqual: return VersionRanges::lower_bounded(v);
+        case Operator::Equal:
+        case Operator::ExactEqual:       return VersionRanges::singleton(v);
+        case Operator::NotEqual:         return VersionRanges::singleton(v).complement();
+        default:                         return VersionRanges::from_specifier(spec);
+    }
+}
+
 /// Отрицание одного атомарного выражения в ДНФ.
 Dnf negate_expr(const MarkerExpression& e) {
     switch (e.kind) {
         case MarkerExpression::Kind::Version: {
             // Отрицание спецификатора версии через точное дополнение VersionRanges
-            auto comp = VersionRanges::from_specifier(e.version_spec).complement();
+            auto comp = marker_spec_to_range(e.version_spec).complement();
             if (comp.is_empty()) return {};
             if (comp.is_full()) return {Conjunction{}};
             Dnf out;
@@ -136,7 +152,7 @@ bool simplify_conjunction(Conjunction& conj) {
             auto key = (lit.version_key == MarkerValueVersion::PythonVersion)
                 ? MarkerValueVersion::PythonFullVersion : lit.version_key;
             auto it = ver_ranges.find(key);
-            auto r = VersionRanges::from_specifier(lit.version_spec);
+            auto r = marker_spec_to_range(lit.version_spec);
             if (it == ver_ranges.end()) ver_ranges.emplace(key, std::move(r));
             else it->second = it->second.intersection(r);
             if (ver_ranges[key].is_empty()) return false;
@@ -217,13 +233,13 @@ bool simplify_conjunction(Conjunction& conj) {
                 auto ok = (o.version_key == MarkerValueVersion::PythonVersion)
                     ? MarkerValueVersion::PythonFullVersion : o.version_key;
                 if (ok == key) {
-                    others = others.intersection(VersionRanges::from_specifier(o.version_spec));
+                    others = others.intersection(marker_spec_to_range(o.version_spec));
                     has_other = true;
                 }
             }
-            if (has_other && others.is_subset(VersionRanges::from_specifier(lit.version_spec))) {
+            if (has_other && others.is_subset(marker_spec_to_range(lit.version_spec))) {
                 // Поглощён более строгими ограничениями
-                auto mine = VersionRanges::from_specifier(lit.version_spec);
+                auto mine = marker_spec_to_range(lit.version_spec);
                 if (mine != others) continue;
             }
         }
@@ -259,7 +275,7 @@ void normalize_dnf(Dnf& dnf) {
                 auto k = (c.literals[0].version_key == MarkerValueVersion::PythonVersion)
                     ? MarkerValueVersion::PythonFullVersion : c.literals[0].version_key;
                 if (k == vk) {
-                    union_r = union_r.union_with(VersionRanges::from_specifier(c.literals[0].version_spec));
+                    union_r = union_r.union_with(marker_spec_to_range(c.literals[0].version_spec));
                 }
             }
         }
@@ -544,7 +560,7 @@ MarkerTree MarkerTree::simplify_python_versions(const std::optional<Version>& lo
             if (l.kind == MarkerExpression::Kind::Version &&
                 (l.version_key == MarkerValueVersion::PythonVersion ||
                  l.version_key == MarkerValueVersion::PythonFullVersion)) {
-                auto lr = VersionRanges::from_specifier(l.version_spec);
+                auto lr = marker_spec_to_range(l.version_spec);
                 if (env_range.is_disjoint(lr)) { dead = true; break; }
                 if (env_range.is_subset(lr)) continue; // Всегда выполняется в заданном диапазоне
             }

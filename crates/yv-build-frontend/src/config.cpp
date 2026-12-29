@@ -93,7 +93,7 @@ BuildBackendConfig::from_pyproject_toml(std::string_view content) {
     cfg.build_backend = "setuptools.build_meta:__legacy__";
 
     try {
-        ::toml::value doc = ::toml::parse(std::string(content));
+        ::toml::value doc = ::toml::parse_str(std::string(content));
         const auto& tbl = doc.as_table();
 
         auto bs_it = tbl.find("build-system");

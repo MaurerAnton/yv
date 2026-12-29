@@ -30,7 +30,6 @@ PipCompileArgs parse_pip_compile(const std::vector<std::string>& tokens,
     app.add_flag("--all-extras", args.all_extras, "Include all optional dependencies");
     app.add_option("--extra", args.extra, "Include optional dependencies from the specified extra name");
     app.add_flag("--no-deps", args.no_deps, "Ignore package dependencies");
-    app.add_flag("-U,--upgrade", args.upgrade, "Allow package upgrades");
     app.add_flag("--generate-hashes", args.generate_hashes, "Include distribution hashes");
     app.add_flag("--emit-index-url", args.emit_index_url, "Include index URLs in the output");
     app.add_flag("--emit-find-links", args.emit_find_links, "Include find-links entries in the output");
@@ -39,6 +38,7 @@ PipCompileArgs parse_pip_compile(const std::vector<std::string>& tokens,
     app.add_option("--format", fmt, "Output format (requirements-txt|pylock)");
 
     if (!run_parse(app, tokens, scope, error)) return {};
+    args.upgrade = scope.resolver.upgrade;
     if (!fmt.empty()) {
         if (fmt == "requirements-txt") args.format = PipCompileFormat::RequirementsTxt;
         else if (fmt == "pylock") args.format = PipCompileFormat::Pylock;
@@ -62,11 +62,11 @@ PipSyncArgs parse_pip_sync(const std::vector<std::string>& tokens,
     app.add_flag("--dry-run", args.dry_run, "Perform a dry run without writing to disk");
     app.add_flag("--require-hashes", args.require_hashes, "Require a hash to check each requirement against");
     app.add_flag("--allow-empty-requirements", args.allow_empty_requirements, "Allow sync of empty requirements");
-    app.add_flag("--reinstall", args.reinstall, "Reinstall all packages");
     std::string fmt;
     app.add_option("--format", fmt, "Output format (text|json)");
 
     if (!run_parse(app, tokens, scope, error)) return {};
+    args.reinstall = scope.installer.reinstall;
     if (!fmt.empty()) {
         if (fmt == "json") args.format = SyncFormat::Json;
         else if (fmt == "text") args.format = SyncFormat::Text;
@@ -91,9 +91,6 @@ PipInstallArgs parse_pip_install(const std::vector<std::string>& tokens,
     app.add_option("packages", args.packages, "The packages to install")->required(false);
     app.add_option("-r,--requirement", args.requirements, "Install from the given requirements file");
     app.add_option("-e,--editable", args.editable, "Install the given package in editable mode");
-    app.add_flag("-U,--upgrade", args.upgrade, "Allow package upgrades");
-    app.add_flag("--no-deps", args.no_deps, "Ignore package dependencies");
-    app.add_flag("--reinstall", args.reinstall, "Reinstall all packages");
     app.add_flag("--force-reinstall", args.force_reinstall, "Reinstall all packages even if up-to-date");
     app.add_option("--python", args.python, "The Python interpreter into which packages should be installed");
     app.add_flag("--system", args.system, "Install packages into the system Python environment");
@@ -101,6 +98,9 @@ PipInstallArgs parse_pip_install(const std::vector<std::string>& tokens,
     app.add_flag("--dry-run", args.dry_run, "Perform a dry run without installing");
 
     if (!run_parse(app, tokens, scope, error)) return {};
+    args.upgrade = scope.resolver.upgrade;
+    args.no_deps = scope.installer.no_deps;
+    args.reinstall = scope.installer.reinstall;
     return args;
 }
 
@@ -278,11 +278,11 @@ ToolRunArgs parse_tool_run(const std::vector<std::string>& tokens,
     app.add_option("-p,--python", args.python, "The Python interpreter to use");
     app.add_flag("--isolated", args.isolated, "Run in an isolated virtual environment");
     app.add_flag("--no-project", args.no_project, "Avoid discovering the project or workspace");
-    app.add_flag("--no-config", args.no_config, "Avoid discovering configuration files");
     app.add_flag("--no-sync", args.no_sync, "Avoid syncing the virtual environment");
-    app.add_flag("--upgrade", args.upgrade, "Allow package upgrades");
 
     parse_with_command_tail(app, tokens, scope, args.command, args.passthrough_args, error);
+    args.no_config = global.no_config;
+    args.upgrade = scope.resolver.upgrade;
     return args;
 }
 
@@ -303,15 +303,15 @@ ToolInstallArgs parse_tool_install(const std::vector<std::string>& tokens,
     app.add_option("--with", args.with, "Include the given packages in the execution environment");
     app.add_option("--with-editable", args.with_editable, "Include the given packages in editable mode");
     app.add_option("--with-requirements", args.with_requirements, "Include dependencies from the given files");
-    app.add_option("-c,--constraint", args.constraints, "Constrain versions using the given constraints file");
     app.add_option("-p,--python", args.python, "The Python interpreter to use");
     app.add_flag("--force", args.force, "Force installation of the tool");
     app.add_flag("-e,--editable", args.editable, "Install the package in editable mode");
     app.add_flag("--reinstall", args.reinstall, "Reinstall the tool");
-    app.add_flag("--upgrade", args.upgrade, "Allow package upgrades");
     app.add_option("--reinstall-package", args.reinstall_package, "Reinstall a specific package");
 
     if (!run_parse(app, tokens, scope, error)) return {};
+    args.constraints = scope.resolver.constraints;
+    args.upgrade = scope.resolver.upgrade;
     return args;
 }
 

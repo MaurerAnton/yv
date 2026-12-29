@@ -992,6 +992,8 @@ GlobParts split_glob(std::string_view pattern_str) {
     std::optional<fs::path> last;
 
     for (const auto& part : p) {
+        std::string ps = part.string();
+        if (ps.empty() || ps == ".") continue;
         if (last.has_value()) {
             std::string ls = last->string();
             if (!ls.empty() && ls != ".") {

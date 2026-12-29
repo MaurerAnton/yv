@@ -41,11 +41,11 @@ RunArgs parse_run(const std::vector<std::string>& tokens, GlobalArgs& global,
     app.add_flag("--active", args.active, "Prefer the active virtual environment");
     app.add_flag("--all-packages", args.all_packages, "Sync all packages in the workspace");
     app.add_flag("--package", args.package, "Sync the specified package");
-    app.add_flag("--inexact", args.inexact, "Do not remove extraneous packages");
-    app.add_flag("--exact", args.exact, "Perform an exact sync");
 
     parse_with_command_tail(app, tokens, scope, args.command, args.passthrough_args, error);
     args.no_editable = scope.installer.no_editable;
+    args.inexact = scope.installer.inexact;
+    args.exact = scope.installer.exact;
     return args;
 }
 
@@ -108,13 +108,13 @@ AddArgs parse_add(const std::vector<std::string>& tokens, GlobalArgs& global,
     app.add_flag("--no-sync", args.no_sync, "Avoid syncing the virtual environment");
     app.add_flag("--frozen", args.frozen, "Add dependencies without updating the lockfile");
     app.add_flag("--locked", args.locked, "Assert that the lockfile will remain unchanged");
-    app.add_flag("--upgrade", args.upgrade, "Allow package upgrades");
     app.add_option("-p,--python", args.python, "The Python interpreter to use");
     app.add_flag("--active", args.active, "Prefer the active virtual environment");
-    app.add_option("--index", args.index, "A list of URLs to use as package indexes");
     app.add_option("--package", args.package, "Add a dependency to a specific workspace member");
 
     if (!run_parse(app, tokens, scope, error)) return {};
+    args.upgrade = scope.resolver.upgrade;
+    if (scope.index.index.has_value()) args.index.push_back(*scope.index.index);
     if (!apply_enum_option(bounds_raw, args.bounds, "--bounds", parse_add_bounds, error)) return {};
     return args;
 }
@@ -165,14 +165,8 @@ SyncArgs parse_sync(const std::vector<std::string>& tokens, GlobalArgs& global,
     app.add_option("--extra", args.extra, "Include optional dependencies from the specified extra name");
     app.add_flag("--all-extras", args.all_extras, "Include all optional dependencies");
     app.add_flag("--no-extra", args.no_extra, "Exclude optional dependencies");
-    app.add_flag("--inexact", args.inexact, "Do not remove extraneous packages");
-    app.add_flag("--exact", args.exact, "Perform an exact sync");
     app.add_flag("--active", args.active, "Prefer the active virtual environment");
-    app.add_flag("--no-install-project", args.no_install_project, "Do not install the current project");
-    app.add_flag("--no-install-workspace", args.no_install_workspace, "Do not install any workspace members");
     app.add_option("-p,--python", args.python, "The Python interpreter to use");
-    app.add_flag("--reinstall", args.reinstall, "Reinstall all packages");
-    app.add_flag("--upgrade", args.upgrade, "Allow package upgrades");
     app.add_flag("--check", args.check, "Check if the environment is up-to-date");
     app.add_option("--script", args.script, "Sync dependencies from a PEP 723 script");
     app.add_flag("--all-packages", args.all_packages, "Sync all packages in the workspace");
@@ -180,6 +174,12 @@ SyncArgs parse_sync(const std::vector<std::string>& tokens, GlobalArgs& global,
 
     if (!run_parse(app, tokens, scope, error)) return {};
     args.no_editable = scope.installer.no_editable;
+    args.inexact = scope.installer.inexact;
+    args.exact = scope.installer.exact;
+    args.no_install_project = scope.installer.no_install_project;
+    args.no_install_workspace = scope.installer.no_install_workspace;
+    args.reinstall = scope.installer.reinstall;
+    args.upgrade = scope.resolver.upgrade;
     return args;
 }
 
@@ -189,7 +189,6 @@ LockArgs parse_lock(const std::vector<std::string>& tokens, GlobalArgs& global,
     scope.has_index = true;
     scope.has_resolver = true;
     LockArgs args;
-    std::string resolution_raw, prerelease_raw, fork_raw;
 
     CLI::App app{"Update the project's lockfile"};
     attach_globals(app, scope);
@@ -198,20 +197,17 @@ LockArgs parse_lock(const std::vector<std::string>& tokens, GlobalArgs& global,
     app.add_flag("--locked", args.locked, "Assert that the lockfile will remain unchanged");
     app.add_flag("--frozen", args.frozen, "Write the lockfile without updating it");
     app.add_flag("--dry-run", args.dry_run, "Perform a dry run without writing to disk");
-    app.add_flag("--upgrade", args.upgrade, "Allow package upgrades");
-    app.add_option("--upgrade-package", args.upgrade_package, "Allow specific packages to be upgraded");
     app.add_option("--script", args.script, "Lock dependencies in a PEP 723 script");
     app.add_option("-p,--python", args.python, "The Python interpreter to use");
-    app.add_option("--resolution", resolution_raw, "The strategy to use when selecting between different versions");
-    app.add_option("--prerelease", prerelease_raw, "The strategy to use when considering pre-release versions");
-    app.add_option("--fork-strategy", fork_raw, "The strategy to use when selecting multiple versions");
-    app.add_option("--exclude-newer", args.exclude_newer, "Limit candidate packages to those published before the given date");
     app.add_option("-o,--output-file", args.output_file, "Write the lockfile to the specified path");
 
     if (!run_parse(app, tokens, scope, error)) return {};
-    if (!apply_enum_option(resolution_raw, args.resolution, "--resolution", parse_resolution_mode, error)) return {};
-    if (!apply_enum_option(prerelease_raw, args.prerelease, "--prerelease", parse_prerelease_mode, error)) return {};
-    if (!apply_enum_option(fork_raw, args.fork_strategy, "--fork-strategy", parse_fork_strategy, error)) return {};
+    args.upgrade = scope.resolver.upgrade;
+    args.upgrade_package = scope.resolver.upgrade_package;
+    args.resolution = scope.resolver.resolution;
+    args.prerelease = scope.resolver.prerelease;
+    args.fork_strategy = scope.resolver.fork_strategy;
+    args.exclude_newer = scope.resolver.exclude_newer;
     return args;
 }
 
@@ -372,12 +368,12 @@ BuildArgs parse_build(const std::vector<std::string>& tokens, GlobalArgs& global
     app.add_option("--package", args.package, "Build a specific package in the workspace");
     app.add_flag("--all-packages", args.all_packages, "Build all packages in the workspace");
     app.add_flag("--list", args.list, "List available packages");
-    app.add_flag("--no-build-isolation", args.no_build_isolation, "Disable isolation when building");
     app.add_flag("--no-build-logs", args.no_build_logs, "Hide logs from the build backend");
     app.add_option("-p,--python", args.python, "The Python interpreter to use");
-    app.add_option("-C,--config-setting", args.config_setting, "Settings to pass to the PEP 517 build backend");
 
     if (!run_parse(app, tokens, scope, error)) return {};
+    args.no_build_isolation = scope.resolver.no_build_isolation;
+    args.config_setting = scope.resolver.config_settings;
     return args;
 }
 
@@ -393,7 +389,6 @@ PublishArgs parse_publish(const std::vector<std::string>& tokens, GlobalArgs& gl
     attach_globals(app, scope);
     app.add_option("files", args.files, "The files to upload")->required(false);
     app.add_option("--publish-url", args.publish_url, "The URL of the upload endpoint");
-    app.add_option("--index", args.index, "The name of an index in the configuration to use for publishing");
     app.add_option("-t,--token", args.token, "The token to use for publishing");
     app.add_option("-u,--username", args.username, "The username to use for publishing");
     app.add_option("-p,--password", args.password, "The password to use for publishing");
@@ -404,6 +399,7 @@ PublishArgs parse_publish(const std::vector<std::string>& tokens, GlobalArgs& gl
     app.add_flag("--skip-existing", args.skip_existing, "Skip already-existing files");
 
     if (!run_parse(app, tokens, scope, error)) return {};
+    args.index = scope.index.index;
     if (!trusted_raw.empty()) {
         auto parsed = parse_trusted_publishing(trusted_raw);
         if (!parsed) {
@@ -435,9 +431,9 @@ VenvArgs parse_venv(const std::vector<std::string>& tokens, GlobalArgs& global,
     app.add_flag("--allow-existing", args.allow_existing, "Preserve any existing files or directories");
     app.add_flag("--no-project", args.no_project, "Avoid discovering the project or workspace");
     app.add_option("--link-mode", link_mode_raw, "The method to use when installing packages (clone|copy|hardlink|symlink)");
-    app.add_option("--exclude-newer", args.exclude_newer, "Limit candidate packages to those published before the given date");
 
     if (!run_parse(app, tokens, scope, error)) return {};
+    args.exclude_newer = scope.resolver.exclude_newer;
     if (!link_mode_raw.empty()) {
         auto parsed = parse_link_mode(link_mode_raw);
         if (!parsed) {

@@ -127,7 +127,10 @@ yv::tags::Platform TargetTriple::platform() const {
             break;
     }
 
-    // Manylinux-варианты.
+    // Manylinux-варианты (таблица смещений для 2014, 217, 228, 231..240).
+    static constexpr std::uint16_t kManylinuxMinors[13] = {
+        17, 17, 28, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40
+    };
     auto ml_platform = [](Arch arch, std::uint16_t minor) {
         return Platform(Os::manylinux(2, minor), arch);
     };
@@ -136,16 +139,16 @@ yv::tags::Platform TargetTriple::platform() const {
         return k >= static_cast<int>(first) && k <= static_cast<int>(last);
     };
     if (in_range(TargetTripleKind::X8664Manylinux2014, TargetTripleKind::X8664Manylinux240)) {
-        return ml_platform(Arch::X86_64, static_cast<std::uint16_t>(17 + (k - static_cast<int>(TargetTripleKind::X8664Manylinux2014))));
+        return ml_platform(Arch::X86_64, kManylinuxMinors[k - static_cast<int>(TargetTripleKind::X8664Manylinux2014)]);
     }
     if (in_range(TargetTripleKind::Aarch64Manylinux2014, TargetTripleKind::Aarch64Manylinux240)) {
-        return ml_platform(Arch::Aarch64, static_cast<std::uint16_t>(17 + (k - static_cast<int>(TargetTripleKind::Aarch64Manylinux2014))));
+        return ml_platform(Arch::Aarch64, kManylinuxMinors[k - static_cast<int>(TargetTripleKind::Aarch64Manylinux2014)]);
     }
     if (in_range(TargetTripleKind::S390XManylinux2014, TargetTripleKind::S390XManylinux240)) {
-        return ml_platform(Arch::S390X, static_cast<std::uint16_t>(17 + (k - static_cast<int>(TargetTripleKind::S390XManylinux2014))));
+        return ml_platform(Arch::S390X, kManylinuxMinors[k - static_cast<int>(TargetTripleKind::S390XManylinux2014)]);
     }
     if (in_range(TargetTripleKind::Powerpc64LeManylinux2014, TargetTripleKind::Powerpc64LeManylinux240)) {
-        return ml_platform(Arch::Powerpc64Le, static_cast<std::uint16_t>(17 + (k - static_cast<int>(TargetTripleKind::Powerpc64LeManylinux2014))));
+        return ml_platform(Arch::Powerpc64Le, kManylinuxMinors[k - static_cast<int>(TargetTripleKind::Powerpc64LeManylinux2014)]);
     }
     if (in_range(TargetTripleKind::LoongArch64Manylinux236, TargetTripleKind::LoongArch64Manylinux240)) {
         return ml_platform(Arch::LoongArch64, static_cast<std::uint16_t>(36 + (k - static_cast<int>(TargetTripleKind::LoongArch64Manylinux236))));

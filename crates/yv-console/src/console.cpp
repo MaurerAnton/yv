@@ -267,7 +267,7 @@ std::pair<double, std::string_view> human_readable_bytes(uint64_t bytes) {
     double quantity = static_cast<double>(bytes);
     std::size_t unit_idx = 0;
     for (std::size_t i = 1; i < 7; ++i) {
-        if (1024.0 - quantity <= 0.0) {
+        if (quantity < 1024.0) {
             break;
         }
         quantity /= 1024.0;
