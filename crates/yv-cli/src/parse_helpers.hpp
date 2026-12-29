@@ -3,6 +3,7 @@
 #include "parse_internal.hpp"
 
 #include <CLI/CLI.hpp>
+#include <algorithm>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -45,7 +46,8 @@ inline bool run_parse(CLI::App& app,
                       GlobalScope& scope,
                       std::string& error) {
     try {
-        std::vector<std::string> mutable_tokens = tokens;
+        // CLI11::App::parse(std::vector<std::string>&) ожидает токены в обратном порядке (pop_back).
+        std::vector<std::string> mutable_tokens(tokens.rbegin(), tokens.rend());
         app.parse(mutable_tokens);
     } catch (const CLI::ParseError& e) {
         error = e.what();

@@ -241,6 +241,21 @@ std::string serialize_lock_toml(const Lock& lock) {
             write_dep_array(oss, deps, "", false);
         }
 
+        // Поля sdist и wheels принадлежат непосредственно [[package]], поэтому пишутся ДО подтаблиц.
+        if (pkg.sdist.has_value()) {
+            oss << "sdist = " << format_sdist_inline(*pkg.sdist) << "\n";
+        }
+
+        if (!pkg.wheels.empty()) {
+            std::vector<Wheel> wheels = pkg.wheels;
+            std::sort(wheels.begin(), wheels.end());
+            oss << "wheels = [\n";
+            for (const auto& w : wheels) {
+                oss << "    " << format_wheel_inline(w) << ",\n";
+            }
+            oss << "]\n";
+        }
+
         if (!pkg.optional_dependencies.empty()) {
             oss << "\n[package.optional-dependencies]\n";
             for (const auto& [extra, deps_in] : pkg.optional_dependencies) {
@@ -259,20 +274,6 @@ std::string serialize_lock_toml(const Lock& lock) {
                 oss << quote_toml(grp) << " = ";
                 write_dep_array(oss, deps, "", false);
             }
-        }
-
-        if (pkg.sdist.has_value()) {
-            oss << "sdist = " << format_sdist_inline(*pkg.sdist) << "\n";
-        }
-
-        if (!pkg.wheels.empty()) {
-            std::vector<Wheel> wheels = pkg.wheels;
-            std::sort(wheels.begin(), wheels.end());
-            oss << "wheels = [\n";
-            for (const auto& w : wheels) {
-                oss << "    " << format_wheel_inline(w) << ",\n";
-            }
-            oss << "]\n";
         }
 
         if (pkg.metadata.has_value()) {

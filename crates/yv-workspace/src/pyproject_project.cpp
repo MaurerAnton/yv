@@ -180,19 +180,13 @@ ProjectMetadata ProjectMetadata::from_toml_table(const ::toml::value& table,
     // dynamic
     meta.dynamic = get_string_array(tbl, "dynamic", file_path);
 
-    // version (обязательное, если не указано в dynamic)
+    // version (опционально при разборе workspace/виртуальных корней, как в upstream uv)
     if (auto it = tbl.find("version"); it != tbl.end()) {
         if (!it->second.is_string()) {
             throw PyprojectTomlError(PyprojectTomlError::Kind::Toml,
                                      "Expected string for `project.version`", file_path);
         }
         meta.version = it->second.as_string();
-    } else if (!meta.is_dynamic("version")) {
-        throw PyprojectTomlError(
-            PyprojectTomlError::Kind::MissingVersion,
-            "`pyproject.toml` is using the `[project]` table, but the required "
-            "`project.version` field is neither set nor present in the `project.dynamic` list",
-            file_path);
     }
 
     if (auto it = tbl.find("description"); it != tbl.end() && it->second.is_string()) {

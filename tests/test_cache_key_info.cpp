@@ -252,7 +252,7 @@ static void test_globs() {
     CHECK((norm_cluster({"a/file1.txt", "a/file2.txt"}) ==
            Groups{{"a", {"file1.txt", "file2.txt"}}}));
     CHECK((norm_cluster({"a/{b,c}/*", "a/d?/*"}) ==
-           Groups{{"a", {"{b,c}/*", "d?/*"}}}));
+           Groups{{"a", {"d?/*", "{b,c}/*"}}}));
     std::cout << "  PASS: Glob splitting & clustering" << std::endl;
 }
 

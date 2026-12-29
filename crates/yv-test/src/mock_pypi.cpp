@@ -761,21 +761,6 @@ void MockPyPIServer::setup_routes() {
     });
 
     // --------------------------------------------------------
-    // Заглушка 404 регистрируется ПЕРВОЙ, т.к. cpp-httplib проверяет
-    // обработчики в обратном порядке регистрации (последний зарегистрированный — приоритетнее).
-    // --------------------------------------------------------
-    server_->Get(R"(.*)", [this](const httplib::Request& req, httplib::Response& res) {
-        res.status = 404;
-        res.set_content("Not Found", "text/plain");
-        state_->record(req, res);
-    });
-    server_->Post(R"(.*)", [this](const httplib::Request& req, httplib::Response& res) {
-        res.status = 404;
-        res.set_content("Not Found", "text/plain");
-        state_->record(req, res);
-    });
-
-    // --------------------------------------------------------
     // GET /simple/<pkg>/ и /simple/<pkg> (PEP 503 HTML + PEP 691 JSON)
     // --------------------------------------------------------
     auto handle_simple = [this](const httplib::Request& req, httplib::Response& res) {
@@ -1217,6 +1202,21 @@ void MockPyPIServer::setup_routes() {
     server_->Post("/legacy/", handle_legacy_upload);
     server_->Post("/legacy", handle_legacy_upload);
     server_->Post("/", handle_legacy_upload);
+
+    // --------------------------------------------------------
+    // Заглушка 404 регистрируется ПОСЛЕДНЕЙ, т.к. cpp-httplib проверяет
+    // обработчики в порядке регистрации (первое совпадение побеждает).
+    // --------------------------------------------------------
+    server_->Get(R"(.*)", [this](const httplib::Request& req, httplib::Response& res) {
+        res.status = 404;
+        res.set_content("Not Found", "text/plain");
+        state_->record(req, res);
+    });
+    server_->Post(R"(.*)", [this](const httplib::Request& req, httplib::Response& res) {
+        res.status = 404;
+        res.set_content("Not Found", "text/plain");
+        state_->record(req, res);
+    });
 }
 
 } // namespace yv::test_util

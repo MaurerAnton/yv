@@ -283,6 +283,10 @@ EntrypointInstallResult InstalledTools::install_entrypoints(
     (void)tool_env;
     EntrypointInstallResult res;
     const auto norm_bin = normalized_canonical_or_lexical(bin_dir);
+    if (std::find(known_bin_dirs_.begin(), known_bin_dirs_.end(), norm_bin) ==
+        known_bin_dirs_.end()) {
+        known_bin_dirs_.push_back(norm_bin);
+    }
 
     for (const auto& ep : entrypoints) {
         if (ep.name.empty()) continue;
@@ -322,15 +326,37 @@ EntrypointInstallResult InstalledTools::install_entrypoints(
 std::vector<std::string> InstalledTools::remove_entrypoints(
     const std::vector<ToolEntrypoint>& entrypoints) const {
     std::vector<std::string> removed;
+    std::vector<std::filesystem::path> search_dirs = known_bin_dirs_;
+    const auto default_bin = normalized_canonical_or_lexical(bin_dir());
+    if (!default_bin.empty() &&
+        std::find(search_dirs.begin(), search_dirs.end(), default_bin) == search_dirs.end()) {
+        search_dirs.push_back(default_bin);
+    }
+
     for (const auto& ep : entrypoints) {
         if (ep.name.empty()) continue;
         std::error_code ec;
-        // Симлинк точки входа расположен рядом с install_path (в scripts-каталоге окружения)
-        // либо указывает на сам install_path.
-        const auto ep_path = ep.install_path;
-        if (std::filesystem::is_symlink(ep_path, ec)) {
-            std::filesystem::remove(ep_path, ec);
-            if (!ec) removed.push_back(ep_path.string());
+        const auto expected_target = normalized_canonical_or_lexical(ep.install_path);
+
+        // Проверяем все известные каталоги bin_dir на наличие симлинка `dir / ep.name`,
+        // указывающего на `ep.install_path`.
+        for (const auto& dir : search_dirs) {
+            const auto link_path = dir / ep.name;
+            if (!std::filesystem::is_symlink(link_path, ec)) continue;
+            auto target = std::filesystem::read_symlink(link_path, ec);
+            if (ec) continue;
+            auto resolved_target = normalized_canonical_or_lexical(
+                target.is_absolute() ? target : link_path.parent_path() / target);
+            if (resolved_target == expected_target) {
+                std::filesystem::remove(link_path, ec);
+                if (!ec) removed.push_back(link_path.string());
+            }
+        }
+
+        // Если сам `ep.install_path` является симлинком — также удаляем его.
+        if (std::filesystem::is_symlink(ep.install_path, ec)) {
+            std::filesystem::remove(ep.install_path, ec);
+            if (!ec) removed.push_back(ep.install_path.string());
         }
     }
     return removed;

@@ -370,15 +370,31 @@ std::optional<std::string> parse_name(detail::Cursor& c) {
 std::vector<std::string> parse_extras(detail::Cursor& c) {
     std::vector<std::string> extras;
     c.eat_whitespace();
+    size_t open_pos = c.pos();
     if (!c.eat_char('[')) return extras;
+    bool closed = false;
     while (!c.is_done()) {
         c.eat_whitespace();
-        if (c.eat_char(']')) break;
+        if (c.eat_char(']')) {
+            closed = true;
+            break;
+        }
         auto name = parse_name(c);
-        if (name) extras.push_back(*name);
+        if (!name) {
+            throw Pep508Error("Expected extra name inside '[...]'", c.pos(), 1, "");
+        }
+        extras.push_back(*name);
         c.eat_whitespace();
-        if (c.eat_char(']')) break;
-        if (!c.eat_char(',')) break;
+        if (c.eat_char(']')) {
+            closed = true;
+            break;
+        }
+        if (!c.eat_char(',')) {
+            throw Pep508Error("Expected ',' or ']' in extras list", c.pos(), 1, "");
+        }
+    }
+    if (!closed) {
+        throw Pep508Error("Expected ']' to close extras list", open_pos, 1, "");
     }
     return extras;
 }

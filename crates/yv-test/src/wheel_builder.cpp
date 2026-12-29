@@ -227,7 +227,9 @@ WheelBuilder& WheelBuilder::add_file(const std::string& rel_path, std::string_vi
 }
 
 WheelBuilder& WheelBuilder::add_module(const std::string& module_name, std::string_view code) {
-    entries_[module_name + ".py"] = std::string(code);
+    // Не дублируем суффикс `.py`, если имя уже оканчивается на `.py`.
+    std::string filename = module_name.ends_with(".py") ? module_name : (module_name + ".py");
+    entries_[filename] = std::string(code);
     return *this;
 }
 

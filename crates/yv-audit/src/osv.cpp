@@ -580,15 +580,22 @@ Finding osv_record_to_finding(
         }
     }
 
-    // Выбираем минимальный по строковому порядку alias, если он присутствует в advisory_ids
+    // Выбираем наиболее приоритетный alias (PYSEC < GHSA < CVE, при равенстве — лексикографически),
+    // если он присутствует в advisory_ids.
+    auto id_better = [](const VulnerabilityID& a, const VulnerabilityID& b) {
+        int pa = a.source_priority();
+        int pb = b.source_priority();
+        if (pa != pb) return pa < pb;
+        return a < b;
+    };
     std::optional<size_t> primary_idx;
     for (size_t i = 0; i < aliases.size(); ++i) {
         if (!advisory_ids.contains(aliases[i])) continue;
-        if (!primary_idx.has_value() || aliases[i] < aliases[*primary_idx]) {
+        if (!primary_idx.has_value() || id_better(aliases[i], aliases[*primary_idx])) {
             primary_idx = i;
         }
     }
-    if (primary_idx.has_value() && aliases[*primary_idx] < id) {
+    if (primary_idx.has_value() && id_better(aliases[*primary_idx], id)) {
         std::swap(id, aliases[*primary_idx]);
         std::sort(aliases.begin(), aliases.end());
     }
@@ -747,10 +754,10 @@ OsvService::query_identifiers(const std::vector<Dependency>& dependencies,
         result_map[dep];  // гарантируем запись для каждой зависимости (как IndexMap.entry)
     }
 
-    // Контроль кэша для offline-режима / allow_response_cache
+    // Контроль кэша для offline-режима / allow_response_cache (ключ не зависит от base_url)
     auto batch_cache_path = [this](const std::string& key) {
         return cache_.bucket(yv::cache::CacheBucket::Osv) / "querybatch" /
-               (hex_hash(base_url_ + "|" + key) + ".json");
+               (hex_hash(key) + ".json");
     };
 
     auto make_request_key = [](const std::vector<std::pair<const Dependency*, std::optional<std::string>>>& batch) {

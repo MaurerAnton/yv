@@ -198,6 +198,12 @@ std::optional<yv::Version> BuiltDist::version() const {
     if (auto wf = parsed_filename(); wf.has_value()) {
         return wf->version;
     }
+    if (is_registry()) {
+        const auto& r = as_registry();
+        if (!r.wheels.empty() && r.best_wheel_index < r.wheels.size()) {
+            return r.best_wheel().version;
+        }
+    }
     return std::nullopt;
 }
 

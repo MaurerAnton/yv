@@ -25,7 +25,13 @@ std::optional<Interpreter> ProbeCache::probe(
         std::lock_guard<std::mutex> lock(mu_);
         auto it = cache_.find(canon);
         if (it != cache_.end()) {
-            return it->second;
+            // При попадании в кэш сохраняем источник и исходный путь запроса (например, симлинк).
+            auto out = it->second;
+            if (out.has_value()) {
+                out->source = source;
+                out->executable = executable;
+            }
+            return out;
         }
     }
 

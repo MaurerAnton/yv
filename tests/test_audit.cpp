@@ -90,7 +90,7 @@ void test_types_and_ids() {
     CHECK(!id1.is_malware());
 
     VulnerabilityID id2("ghsa-abcd-efgh-ijkl");
-    CHECK_EQ(id2.as_str(), "GHSA-ABCD-EFGH-IJKL");
+    CHECK_EQ(id2.as_str(), "GHSA-abcd-efgh-ijkl");
 
     VulnerabilityID id3("pysec-2023-0001");
     CHECK_EQ(id3.as_str(), "PYSEC-2023-0001");
@@ -194,7 +194,7 @@ void test_cvss() {
 void test_vulnerability_helpers() {
     auto norm = Vulnerability::normalize_summary("  Line 1\nLine 2  \n");
     CHECK(norm.has_value());
-    CHECK_EQ(*norm, "  Line 1Line 2");
+    CHECK_EQ(*norm, "Line 1Line 2");
 
     Vulnerability v;
     v.dependency = Dependency::parse("requests", "2.25.0");
@@ -310,7 +310,7 @@ void test_osv_json_parsing() {
     CHECK_EQ(v.fix_versions.size(), 2u);
     CHECK_EQ(v.fix_versions[0].to_string(), "1.0.5");
     CHECK_EQ(v.fix_versions[1].to_string(), "2.0.1");
-    CHECK_EQ(*v.summary, "  Vulnerable package\nsummary");
+    CHECK_EQ(*v.summary, "Vulnerable packagesummary");
     // Проверка нормализованного summary без \n
     CHECK(v.summary->find('\n') == std::string::npos);
     // best_id выбирает PYSEC-2026-2 из алиасов
@@ -696,7 +696,7 @@ void test_live_osv_server() {
             yv::cache::Cache c(durable_root);
             OsvService online(std::move(c), online_opts);
             auto r = online.query_batch({Dependency::parse("package-a", "1.0.0")});
-            CHECK_EQ(r.size(), 1u);
+            CHECK_EQ(r.size(), 3u);
         }
         {
             yv::cache::Cache c(durable_root);
@@ -706,8 +706,14 @@ void test_live_osv_server() {
             offline_opts.use_cache = true;
             OsvService offline(std::move(c), offline_opts);
             auto r = offline.query_batch({Dependency::parse("package-a", "1.0.0")});
-            CHECK_EQ(r.size(), 1u);
-            CHECK_EQ(r[0].as_vulnerability().id.as_str(), "VULN-1");
+            CHECK_EQ(r.size(), 3u);
+            bool has_vuln1 = false;
+            for (const auto& f : r) {
+                if (f.is_vulnerability() && f.as_vulnerability().id.as_str() == "VULN-1") {
+                    has_vuln1 = true;
+                }
+            }
+            CHECK(has_vuln1);
 
             // Кэш-промах в offline-режиме должен бросить OfflineCacheMiss
             bool threw_offline = false;

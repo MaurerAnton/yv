@@ -146,7 +146,13 @@ void test_relocatable_and_activate_rendering() {
     assert(bash_rel.find("VIRTUAL_ENV_PROMPT=\"my-prompt\"") != std::string::npos);
     assert(bash_rel.find("VIRTUAL_ENV='/tmp/my-venv'") != std::string::npos);
     assert(bash_rel.find("\"false\" = \"true\"") != std::string::npos);
-    assert(bash_rel.find("lib/python3.11/site-packages") != std::string::npos);
+    assert(bash_rel.find("PATH=\"$VIRTUAL_ENV/bin:$PATH\"") != std::string::npos);
+
+    // Проверка activate_this.py с относительным путём site-packages
+    std::string activate_this = generate_activate_script_by_name(
+        "activate_this.py", venv_dir, purelib, purelib, scripts,
+        std::string("my-prompt"), false, Platform::Linux);
+    assert(activate_this.find("lib/python3.11/site-packages") != std::string::npos);
 
     // Relocatable bash activate
     std::string bash_reloc = generate_activate_script_by_name(

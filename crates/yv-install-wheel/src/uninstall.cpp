@@ -31,41 +31,69 @@ bool is_safe_record_path(std::string_view rel) {
 
 std::optional<fs::path> resolve_record_path(const fs::path& base_dir,
                                             std::string_view record_path) {
-    std::string cleaned(record_path);
-    // Убрать ведущие `/`, как это бывает в некачественных wheel
-    while (!cleaned.empty() && cleaned.front() == '/') {
-        cleaned.erase(0, 1);
+    if (record_path.empty()) return std::nullopt;
+    for (char c : record_path) {
+        if (c == '\0') return std::nullopt;
     }
-    if (cleaned.empty()) return std::nullopt;
-    // Проверяем безопасность относительного пути (отсутствие `..`)
-    fs::path rel(cleaned);
-    if (rel.is_absolute()) return std::nullopt;
-    // Если запись изначально была абсолютным путём — проверить принадлежность base_dir
-    if (!record_path.empty() && record_path.front() == '/') {
-        fs::path abs_p(cleaned);
-        fs::path norm_base = base_dir.lexically_normal();
-        fs::path norm_abs = abs_p.lexically_normal();
-        auto base_it = norm_base.begin();
-        auto abs_it = norm_abs.begin();
-        for (; base_it != norm_base.end(); ++base_it, ++abs_it) {
-            if (abs_it == norm_abs.end() || *base_it != *abs_it) {
-                return std::nullopt;
+
+    // Определяем допустимый корень окружения (install_root) согласно PEP 427:
+    // - POSIX venv: `<env>/lib/pythonX.Y/site-packages` (или `dist-packages`) -> `<env>`
+    // - Windows/PyPy venv: `<env>/Lib/site-packages` (или `lib/site-packages`) -> `<env>`
+    // - Произвольный каталог site-packages: корень равен `base_dir` (запрет выхода через `..`).
+    const fs::path norm_base = base_dir.lexically_normal();
+    fs::path install_root = norm_base;
+    {
+        const std::string leaf = norm_base.filename().string();
+        if (leaf == "site-packages" || leaf == "dist-packages") {
+            const fs::path p1 = norm_base.parent_path();
+            const std::string p1_name = p1.filename().string();
+            const fs::path p2 = p1.parent_path();
+            const std::string p2_name = p2.filename().string();
+            if ((p2_name == "lib" || p2_name == "lib64") &&
+                (p1_name.starts_with("python") || p1_name.starts_with("pypy"))) {
+                install_root = p2.parent_path().lexically_normal();
+            } else if ((p1_name == "Lib" || p1_name == "lib") && !p2.empty() && p2 != p2.root_path()) {
+                install_root = p2.lexically_normal();
             }
         }
-        return norm_abs;
     }
-    for (const auto& comp : rel) {
-        if (comp == "..") return std::nullopt;
-    }
-    fs::path full = (base_dir / rel).lexically_normal();
-    // Дополнительная проверка: нормализованный путь должен начинаться с base_dir
-    fs::path norm_base = base_dir.lexically_normal();
-    auto base_it = norm_base.begin();
-    auto full_it = full.begin();
-    for (; base_it != norm_base.end(); ++base_it, ++full_it) {
-        if (full_it == full.end() || *base_it != *full_it) {
-            return std::nullopt;
+
+    auto is_within = [](const fs::path& root, const fs::path& candidate) {
+        if (root.empty()) return false;
+        auto rit = root.begin();
+        auto cit = candidate.begin();
+        for (; rit != root.end(); ++rit, ++cit) {
+            if (cit == candidate.end() || *rit != *cit) {
+                return false;
+            }
         }
+        return true;
+    };
+
+    // Если путь в RECORD абсолютный — разрешаем только внутри install_root.
+    if (record_path.front() == '/') {
+        fs::path norm_abs = fs::path(std::string(record_path)).lexically_normal();
+        if (is_within(install_root, norm_abs)) {
+            return norm_abs;
+        }
+        // Повторно пробуем как относительный (ведущий `/` в некоторых старых wheel).
+        std::string stripped(record_path);
+        while (!stripped.empty() && stripped.front() == '/') stripped.erase(0, 1);
+        if (stripped.empty()) return std::nullopt;
+        fs::path rel_p(stripped);
+        for (const auto& comp : rel_p) {
+            if (comp == "..") return std::nullopt;
+        }
+        fs::path full = (norm_base / rel_p).lexically_normal();
+        return is_within(norm_base, full) ? std::optional<fs::path>(full) : std::nullopt;
+    }
+
+    fs::path rel{std::string(record_path)};
+    if (rel.is_absolute()) return std::nullopt;
+
+    fs::path full = (norm_base / rel).lexically_normal();
+    if (!is_within(install_root, full)) {
+        return std::nullopt;
     }
     return full;
 }

@@ -76,7 +76,9 @@ std::optional<std::string> normalize_iso8601(std::string_view ts) {
     }
     // Проверка формата YYYY-MM-DDTHH:MM:SS
     if (!(std::isdigit(static_cast<unsigned char>(s[0])) &&
-          std::isdigit(static_cast<unsigned char>(s[4])) &&
+          std::isdigit(static_cast<unsigned char>(s[1])) &&
+          std::isdigit(static_cast<unsigned char>(s[2])) &&
+          std::isdigit(static_cast<unsigned char>(s[3])) &&
           s[4] == '-' && s[7] == '-' && (s[10] == 'T' || s[10] == 't' || s[10] == ' ') &&
           s[13] == ':' && s[16] == ':')) {
         return std::nullopt;

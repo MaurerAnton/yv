@@ -399,7 +399,10 @@ void install_unpacked_wheel(const Layout& layout,
             std::string script_fname = layout.is_windows() ? (script.name + ".exe") : script.name;
             fs::path script_path = layout.scheme.scripts / script_fname;
             RecordEntry re;
-            re.path = yv::fs_util::portable_display(script_path);
+            std::error_code rel_ec;
+            fs::path rel_script = fs::relative(script_path, site_packages, rel_ec);
+            re.path = yv::fs_util::portable_display(
+                (!rel_ec && !rel_script.empty()) ? rel_script : script_path);
             re.hash = "sha256=" + sha256_file_base64url(script_path);
             std::error_code ec;
             re.size = fs::file_size(script_path, ec);
@@ -464,7 +467,10 @@ void install_unpacked_wheel(const Layout& layout,
                                              "` to `" + dst.string() + "`: " + ec.message());
                 }
                 RecordEntry re;
-                re.path = yv::fs_util::portable_display(dst);
+                std::error_code rel_ec;
+                fs::path rel_dst = fs::relative(dst, site_packages, rel_ec);
+                re.path = yv::fs_util::portable_display(
+                    (!rel_ec && !rel_dst.empty()) ? rel_dst : dst);
                 re.hash = "sha256=" + sha256_file_base64url(dst);
                 std::error_code sz_ec;
                 re.size = fs::file_size(dst, sz_ec);

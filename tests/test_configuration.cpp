@@ -310,12 +310,12 @@ static void test_torch_backends_and_strategy() {
     TEST_ASSERT(urls.back().to_string() == "https://download.pytorch.org/whl/cpu");
     TEST_ASSERT(urls[0].to_string() == "https://download.pytorch.org/whl/cu129");
 
-    // Стратегия CUDA на Windows: драйвер 528.33 >= 528.33 (10 бэкендов CUDA + CPU = 11).
+    // Стратегия CUDA на Windows: драйвер 528.33 >= 528.33 (25 бэкендов CUDA <= 528.33 + CPU = 26).
     auto win_cuda = TorchStrategy::from_mode(
         TorchMode::Auto, yv::tags::Os::windows(),
         yv::Version::parse("528.33"), std::nullopt);
     auto win_urls = win_cuda.index_urls();
-    TEST_ASSERT(win_urls.size() == 11);
+    TEST_ASSERT(win_urls.size() == 26);
     TEST_ASSERT(win_urls[0].to_string() == "https://download.pytorch.org/whl/cu129");
 
     // Стратегия AMD на Linux с gfx1100.

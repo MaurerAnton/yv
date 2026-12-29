@@ -199,13 +199,15 @@ std::string ResolutionGraph::format_requirements_txt(
         }
     };
 
-    std::map<yv::PackageName, Agg> grouped;
+    using PkgVerKey = std::pair<yv::PackageName, yv::Version>;
+    std::map<PkgVerKey, Agg> grouped;
     for (const auto& node : nodes_) {
         if (!node.package.is_package()) continue;
         const auto& pkg_data = node.package.as_package();
         if (no_emit_packages.contains(pkg_data.name)) continue;
 
-        auto it = grouped.find(pkg_data.name);
+        PkgVerKey key{pkg_data.name, node.version};
+        auto it = grouped.find(key);
         if (it == grouped.end()) {
             Agg agg;
             agg.name = pkg_data.name;
@@ -213,7 +215,7 @@ std::string ResolutionGraph::format_requirements_txt(
             agg.marker = node.markers;
             agg.hashes = node.hashes;
             agg.has_dist = true;
-            it = grouped.emplace(pkg_data.name, std::move(agg)).first;
+            it = grouped.emplace(std::move(key), std::move(agg)).first;
         }
         if (pkg_data.extra.has_value() && !strip_extras) {
             it->second.extras.insert(pkg_data.extra->as_str());
@@ -227,21 +229,21 @@ std::string ResolutionGraph::format_requirements_txt(
         }
     }
 
-    // Сортируем по топологическому порядку (базовые имена) для предсказуемого вывода
-    std::vector<std::string> topo_names;
-    std::unordered_set<std::string> seen;
+    // Сортируем по топологическому порядку с сохранением всех версий (для универсального форк-разрешения)
+    std::vector<PkgVerKey> topo_keys;
+    std::set<PkgVerKey> seen;
     for (const auto* n : topological_sort()) {
         if (!n->package.is_package()) continue;
-        const auto& nm = n->package.as_package().name;
-        if (grouped.contains(nm) && seen.insert(nm.normalized()).second) {
-            topo_names.push_back(nm.normalized());
+        PkgVerKey key{n->package.as_package().name, n->version};
+        if (grouped.contains(key) && seen.insert(key).second) {
+            topo_keys.push_back(std::move(key));
         }
     }
 
     std::ostringstream out;
-    for (const auto& name_str : topo_names) {
-        yv::PackageName nm(name_str);
-        const auto& agg = grouped.at(nm);
+    for (const auto& key : topo_keys) {
+        const auto& nm = key.first;
+        const auto& agg = grouped.at(key);
 
         // Если пакет не имеет реального дистрибутива (синтетический тестовый) — всё равно выводим
         // спецификацию `name==version`

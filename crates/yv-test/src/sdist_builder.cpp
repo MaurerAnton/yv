@@ -182,7 +182,9 @@ SdistBuilder& SdistBuilder::add_package(const std::string& pkg_name, std::string
 }
 
 SdistBuilder& SdistBuilder::add_module(const std::string& module_name, std::string_view code) {
-    files_[module_name + ".py"] = std::string(code);
+    // Не дублируем суффикс `.py`, если имя уже оканчивается на `.py`.
+    std::string filename = module_name.ends_with(".py") ? module_name : (module_name + ".py");
+    files_[filename] = std::string(code);
     return *this;
 }
 

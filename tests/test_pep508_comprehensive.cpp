@@ -132,22 +132,41 @@ static MarkerEnvironment make_env(const std::string& python_version_str,
                                    const std::string& platform_version = "",
                                    const std::string& platform_python_impl = "") {
   MarkerEnvironment env;
-  env.python_version = Version::parse(python_version_str);
+  // По PEP 508 `python_version` — это только major.minor (без patch).
+  std::string pv_major_minor = python_version_str;
+  auto first_dot = pv_major_minor.find('.');
+  if (first_dot != std::string::npos) {
+    auto second_dot = pv_major_minor.find('.', first_dot + 1);
+    if (second_dot != std::string::npos) {
+      pv_major_minor = pv_major_minor.substr(0, second_dot);
+    }
+  }
+  env.python_version = Version::parse(pv_major_minor);
   env.sys_platform = sys_platform;
   env.os_name = os_name;
   env.implementation_name = impl_name;
   env.platform_machine = platform_machine;
   env.platform_system = platform_system;
   env.python_full_version = Version::parse(
-      python_full.empty() ? python_version_str + ".0" : python_full);
+      python_full.empty()
+          ? (pv_major_minor == python_version_str ? python_version_str + ".0"
+                                                  : python_version_str)
+          : python_full);
   env.implementation_version = Version::parse(
       impl_version.empty() ? python_version_str : impl_version);
   env.platform_release =
       platform_release.empty() ? "5.15.0" : platform_release;
   env.platform_version =
       platform_version.empty() ? "#1 SMP" : platform_version;
-  env.platform_python_implementation =
-      platform_python_impl.empty() ? impl_name : platform_python_impl;
+  if (!platform_python_impl.empty()) {
+    env.platform_python_implementation = platform_python_impl;
+  } else if (impl_name == "cpython") {
+    env.platform_python_implementation = "CPython";
+  } else if (impl_name == "pypy") {
+    env.platform_python_implementation = "PyPy";
+  } else {
+    env.platform_python_implementation = impl_name;
+  }
   return env;
 }
 
@@ -383,7 +402,7 @@ TEST(test_parse_empty_extras) {
 TEST(test_parse_direct_url_simple) {
   auto req = Requirement::parse("package @ https://example.com/package.whl");
   CHECK_EQ(req.name, "package");
-  CHECK(req.version_spec.has_value());
+  CHECK(req.url.has_value());
   auto str = req.to_string();
   CHECK(!str.empty());
 }
@@ -1040,9 +1059,9 @@ TEST(test_pv_many_cases) {
 }
 
 TEST(test_pv_unusual_version_strings) {
-  // Version "3.10" with no patch
+  // Version "3.10" with no patch (по PEP 440 версии 3.10 и 3.10.0 равны)
   check_pv_marker("python_version == '3.10'", "3.10", true);
-  check_pv_marker("python_version == '3.10.0'", "3.10", false);
+  check_pv_marker("python_version == '3.10.0'", "3.10", true);
   // 3.10.12 with patch
   check_pv_marker("python_version >= '3.10'", "3.10.12", true);
 }
@@ -2030,10 +2049,12 @@ TEST(test_marker_operator_str) {
 }
 
 TEST(test_marker_operator_invert) {
-  CHECK_EQ(invert_marker_operator(MarkerOperator::Equal), MarkerOperator::NotEqual);
-  CHECK_EQ(invert_marker_operator(MarkerOperator::NotEqual), MarkerOperator::Equal);
-  CHECK_EQ(invert_marker_operator(MarkerOperator::In), MarkerOperator::NotIn);
-  CHECK_EQ(invert_marker_operator(MarkerOperator::NotIn), MarkerOperator::In);
+  // invert_marker_operator переворачивает операнды (a OP b <-> b INV(OP) a),
+  // тогда как логическое отрицание выполняет negate_marker_operator.
+  CHECK_EQ(invert_marker_operator(MarkerOperator::Equal), MarkerOperator::Equal);
+  CHECK_EQ(invert_marker_operator(MarkerOperator::GreaterThan), MarkerOperator::LessThan);
+  CHECK_EQ(invert_marker_operator(MarkerOperator::In), MarkerOperator::Contains);
+  CHECK_EQ(invert_marker_operator(MarkerOperator::NotIn), MarkerOperator::NotContains);
 }
 
 TEST(test_marker_operator_negate) {
@@ -2114,7 +2135,8 @@ TEST(test_marker_try_to_string) {
 TEST(test_marker_try_to_string_true) {
   auto tree = MarkerTree::always_true();
   auto s = tree.try_to_string();
-  CHECK(s.has_value());
+  // Всегда истинный маркер не выводится (как в upstream uv-pep508)
+  CHECK(!s.has_value());
 }
 
 TEST(test_marker_try_to_string_false) {
@@ -2888,7 +2910,7 @@ static const MarkerEvalCase COMPREHENSIVE_MARKER_CASES[] = {
     {"python_version >= '3.12' or sys_platform == 'linux'", "3.10", "linux",
      "posix", "x86_64", "cpython", true},
     {"python_version >= '3.8' or sys_platform == 'win32'", "3.7", "linux",
-     "posix", "x86_64", "cpython", true},
+     "posix", "x86_64", "cpython", false},
     {"python_version >= '3.12' or sys_platform == 'win32'", "3.10", "linux",
      "posix", "x86_64", "cpython", false},
 

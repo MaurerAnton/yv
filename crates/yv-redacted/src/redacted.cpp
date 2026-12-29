@@ -1020,11 +1020,11 @@ DisplaySafeUrl DisplaySafeUrl::join(std::string_view input) const {
         return parse_internal(serialize(res), false);
     }
 
-    // Check if input has its own scheme
+    // Проверяем наличие собственной схемы URL (символы strictly до ':').
     auto colon = input.find(':');
     if (colon != std::string_view::npos && colon > 0) {
         bool valid = true;
-        for (std::size_t i = 0; i <= colon; ++i) {
+        for (std::size_t i = 0; i < colon; ++i) {
             if (!is_valid_scheme_char(input[i], i == 0)) { valid = false; break; }
         }
         if (valid) {

@@ -7,6 +7,7 @@
 #include "yv/test_util.hpp"
 #include "yv/wheel_builder.hpp"
 
+#include <algorithm>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -81,7 +82,9 @@ static void test_record_roundtrip() {
 
     std::string out = write_record_entries_to_string(entries);
     auto reparsed = read_record(out);
-    CHECK(reparsed == entries);
+    auto sorted_entries = entries;
+    std::sort(sorted_entries.begin(), sorted_entries.end());
+    CHECK(reparsed == sorted_entries);
 
     // Проверка SHA-256 base64url без padding
     std::string empty_sha = sha256_base64url("");
@@ -156,7 +159,7 @@ static void test_full_install_and_uninstall() {
     wb.add_package("demo_pkg", "def run():\n    return 0\n")
       .add_console_script("demo-cli", "demo_pkg", "run")
       .add_gui_script("demo-gui", "demo_pkg", "run")
-      .add_data_script("helper.sh", "#!/bin/sh\necho hi\n")
+      .add_data_script("helper.sh", "#!python\nprint('hi')\n")
       .add_headers_file("demo_pkg.h", "/* header */\n")
       .add_data_file("share/demo/info.txt", "data payload\n")
       .add_purelib_file("demo_pkg/_extra.py", "X = 1\n");

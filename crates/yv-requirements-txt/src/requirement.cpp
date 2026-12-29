@@ -109,8 +109,11 @@ std::optional<std::pair<std::string, std::string>> parse_at_url_spec(std::string
     if (prefix.empty() || suffix.empty()) {
         return std::nullopt;
     }
-    // Префикс должен начинаться с буквы/цифры (имя пакета), а суффикс — с URL/пути.
-    if (!std::isalnum(static_cast<unsigned char>(prefix.front()))) {
+    // Префикс должен быть именем пакета (возможно с `[extras]`), а не URL/путём с `://` или `/`.
+    if (!std::isalnum(static_cast<unsigned char>(prefix.front())) ||
+        prefix.find("://") != std::string::npos ||
+        prefix.find('/') != std::string::npos ||
+        prefix.find('\\') != std::string::npos) {
         return std::nullopt;
     }
     return std::make_pair(prefix, suffix);

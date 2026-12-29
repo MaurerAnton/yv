@@ -199,8 +199,10 @@ void Conflicts::expand_transitive_group_includes(const PackageName& package,
         for (const auto& conflict_set : snapshot) {
             if (!conflict_set.contains_item(canonical)) continue;
             for (const auto& sub : subs) {
+                // Не подставляем элемент, который уже входит в конфликтный набор (иначе размер сократится).
+                if (conflict_set.contains_item(sub)) continue;
                 ConflictSet replaced = conflict_set.replaced_item(canonical, sub);
-                if (all_sets.find(replaced) == all_sets.end()) {
+                if (replaced.size() >= 2 && all_sets.find(replaced) == all_sets.end()) {
                     new_sets.insert(std::move(replaced));
                 }
             }

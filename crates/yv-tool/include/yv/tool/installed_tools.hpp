@@ -94,6 +94,8 @@ public:
 
 private:
     std::filesystem::path root_;
+    // Запомненные каталоги bin_dir, в которые устанавливались симлинки точек входа.
+    mutable std::vector<std::filesystem::path> known_bin_dirs_;
 };
 
 } // namespace yv::tool

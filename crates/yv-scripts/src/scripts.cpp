@@ -532,31 +532,19 @@ Pep723Result<void> Pep723Script::update_metadata(
     if (mutator) {
         mutator(updated);
     }
-    Pep723Metadata parsed;
-    try {
-        auto tag_res = ScriptTag::parse(serialize_metadata(updated));
-        if (!tag_res.ok()) return tag_res.error();
-        ::toml::value root = ::toml::parse_str(updated);
-        parsed = metadata;
-        parsed.raw = updated;
-        parsed.dependencies.clear();
-        if (auto it = root.as_table().find("dependencies");
-            it != root.as_table().end() && it->second.is_array()) {
-            for (const auto& v : it->second.as_array()) {
-                if (v.is_string()) parsed.dependencies.push_back(v.as_string());
-            }
-        }
-        if (auto it = root.as_table().find("requires-python");
-            it != root.as_table().end() && it->second.is_string()) {
-            parsed.python_version = it->second.as_string();
-            parsed.requires_python = it->second.as_string();
-        }
-    } catch (const std::exception& err) {
+    // Повторно разбираем метаданные через строгий парсер, чтобы синхронизировать все поля
+    // (включая `[tool.uv]`, `tool_uv_raw`, `exclude_newer`, `dependencies` и `requires-python`).
+    auto meta_res = parse_strict(serialize_metadata(updated));
+    if (!meta_res.ok()) {
+        return meta_res.error();
+    }
+    if (!meta_res.value().has_value()) {
         return Pep723Error(
             Pep723ErrorKind::InvalidToml,
-            std::string("Updated PEP 723 metadata is invalid TOML: ") + err.what());
+            "Updated PEP 723 metadata block could not be parsed");
     }
-    metadata = std::move(parsed);
+    metadata = std::move(*meta_res.value());
+    metadata.raw = updated;
     return write(metadata.raw);
 }
 

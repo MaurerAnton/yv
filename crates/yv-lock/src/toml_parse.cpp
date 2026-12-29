@@ -4,6 +4,7 @@
 
 #include <toml.hpp>
 
+#include <algorithm>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -14,6 +15,15 @@ namespace yv::lock {
 namespace {
 
 using toml_table = ::toml::table;
+
+bool dep_less(const Dependency& a, const Dependency& b) {
+    std::string na = yv::PackageName::normalize(a.name);
+    std::string nb = yv::PackageName::normalize(b.name);
+    if (na != nb) return na < nb;
+    if (a.version != b.version) return a.version < b.version;
+    if (a.extra != b.extra) return a.extra < b.extra;
+    return a.marker < b.marker;
+}
 
 std::string get_str(const toml_table& tbl, std::string_view key) {
     auto it = tbl.find(std::string(key));
@@ -178,11 +188,16 @@ PackageMetadata parse_metadata_table(const toml_table& tbl) {
     PackageMetadata meta;
     if (auto it = tbl.find("requires-dist"); it != tbl.end()) {
         meta.requires_dist = parse_dependency_array(it->second, "package.metadata.requires-dist", true);
+        std::sort(meta.requires_dist.begin(), meta.requires_dist.end(), dep_less);
     }
     if (auto it = tbl.find("requires-dev"); it != tbl.end() && it->second.is_table()) {
         meta.requires_dev = parse_dep_map(it->second.as_table(), "package.metadata.requires-dev", true);
+        for (auto& [grp, deps] : meta.requires_dev) {
+            std::sort(deps.begin(), deps.end(), dep_less);
+        }
     }
     meta.provides_extras = get_str_array(tbl, "provides-extras");
+    std::sort(meta.provides_extras.begin(), meta.provides_extras.end());
     return meta;
 }
 
@@ -200,12 +215,19 @@ Package parse_package_table(const toml_table& tbl) {
     }
     if (auto it = tbl.find("dependencies"); it != tbl.end()) {
         pkg.dependencies = parse_dependency_array(it->second, "package.dependencies");
+        std::sort(pkg.dependencies.begin(), pkg.dependencies.end(), dep_less);
     }
     if (auto it = tbl.find("optional-dependencies"); it != tbl.end() && it->second.is_table()) {
         pkg.optional_dependencies = parse_dep_map(it->second.as_table(), "optional-dependencies");
+        for (auto& [extra, deps] : pkg.optional_dependencies) {
+            std::sort(deps.begin(), deps.end(), dep_less);
+        }
     }
     if (auto it = tbl.find("dev-dependencies"); it != tbl.end() && it->second.is_table()) {
         pkg.dev_dependencies = parse_dep_map(it->second.as_table(), "dev-dependencies");
+        for (auto& [grp, deps] : pkg.dev_dependencies) {
+            std::sort(deps.begin(), deps.end(), dep_less);
+        }
     }
     if (auto it = tbl.find("sdist"); it != tbl.end() && it->second.is_table()) {
         pkg.sdist = parse_sdist_table(it->second.as_table());
@@ -220,6 +242,7 @@ Package parse_package_table(const toml_table& tbl) {
             }
             pkg.wheels.push_back(parse_wheel_table(elem.as_table()));
         }
+        std::sort(pkg.wheels.begin(), pkg.wheels.end());
     }
     if (auto it = tbl.find("metadata"); it != tbl.end() && it->second.is_table()) {
         pkg.metadata = parse_metadata_table(it->second.as_table());
@@ -303,6 +326,7 @@ Lock parse_lock_toml(std::string_view content) {
             }
             lock.packages.push_back(parse_package_table(elem.as_table()));
         }
+        std::sort(lock.packages.begin(), lock.packages.end());
     }
     return lock;
 }

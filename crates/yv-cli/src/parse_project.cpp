@@ -94,7 +94,9 @@ AddArgs parse_add(const std::vector<std::string>& tokens, GlobalArgs& global,
     CLI::App app{"Add dependencies to the project"};
     attach_globals(app, scope);
     app.add_option("packages", args.packages, "Packages to add")->required(false);
-    app.add_option("--dev", args.dev, "Add the packages to the development dependency group");
+    app.add_option("--dev", args.dev, "Add the packages to the development dependency group")
+        ->expected(0, 1)
+        ->default_str("dev");
     app.add_option("--group", args.group, "Add the packages to the specified dependency group");
     app.add_option("--optional", args.optional, "Add the packages to the specified optional dependency group");
     app.add_flag("-e,--editable", args.editable, "Add the packages as editable");
@@ -128,7 +130,9 @@ RemoveArgs parse_remove(const std::vector<std::string>& tokens, GlobalArgs& glob
     CLI::App app{"Remove dependencies from the project"};
     attach_globals(app, scope);
     app.add_option("packages", args.packages, "The names of packages to remove")->required(false);
-    app.add_option("--dev", args.dev, "Remove the packages from the development dependency group");
+    app.add_option("--dev", args.dev, "Remove the packages from the development dependency group")
+        ->expected(0, 1)
+        ->default_str("dev");
     app.add_option("--group", args.group, "Remove the packages from the specified dependency group");
     app.add_option("--optional", args.optional, "Remove the packages from the specified optional dependency group");
     app.add_option("--script", args.script, "Remove dependencies from a PEP 723 script");

@@ -222,11 +222,11 @@ std::string build_child_cmdline(const std::filesystem::path& executable_name,
                                 std::string_view raw_command_line) {
     std::string child;
     push_quoted_path(child, python_exe.string());
-    child.push_back(' ');
 
     // Для Script-лаунчера повторно передаём полный путь к исполняемому файлу,
     // чтобы Python находил zip-архив скрипта даже при вызове по голому имени из PATH.
     if (kind == TrampolineKind::Script) {
+        child.push_back(' ');
         push_quoted_path(child, executable_name.string());
     }
 
