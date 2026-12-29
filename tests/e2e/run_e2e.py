@@ -141,7 +141,10 @@ class MockRegistryState:
         key = (self.norm(pkg), version)
         self.osv_vulns.setdefault(key, []).append({"id": vuln_id})
         self.osv_details[vuln_id] = {
+            "schema_version": "1.6.0",
             "id": vuln_id,
+            "modified": "2025-01-15T12:00:00Z",
+            "published": "2025-01-10T00:00:00Z",
             "summary": f"Synthetic E2E vulnerability in {pkg}",
             "details": "Controlled vulnerability record for yv audit E2E validation.",
             "aliases": ["CVE-2099-0001"],
@@ -835,7 +838,23 @@ def main() -> int:
                 )
                 run_cmd([yv_bin, "lock"], aud_dir, base_env)
 
-                # Без --ignore должен вернуть ненулевой код и найти GHSA-test-0001
+                # 1. Text-вывод: должен вернуть ненулевой код и найти GHSA-test-0001
+                r_text = run_cmd(
+                    [
+                        yv_bin,
+                        "audit",
+                        "--frozen",
+                        "--service-url",
+                        base_url,
+                    ],
+                    aud_dir,
+                    base_env,
+                    check=False,
+                )
+                assert r_text.returncode != 0, r_text.stdout + r_text.stderr
+                assert "GHSA-test-0001" in r_text.stdout, f"stdout={r_text.stdout!r}\nstderr={r_text.stderr!r}"
+
+                # 2. JSON-вывод: без --ignore должен вернуть ненулевой код и найти GHSA-test-0001
                 r_json = run_cmd(
                     [
                         yv_bin,
@@ -851,6 +870,7 @@ def main() -> int:
                     check=False,
                 )
                 assert r_json.returncode != 0, r_json.stdout + r_json.stderr
+                assert r_json.stdout.strip(), f"empty audit json stdout; stderr={r_json.stderr!r}"
                 data = json.loads(r_json.stdout)
                 assert any(
                     v.get("id") == "GHSA-test-0001" for v in data.get("vulnerabilities", [])
