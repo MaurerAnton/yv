@@ -54,9 +54,8 @@ inline bool run_parse(CLI::App& app,
     // Повторяемые именованные опции (std::vector) должны принимать ровно 1 значение на флаг
     // (паритет с clap в uv), чтобы не поглощать следующие за ними позиционные аргументы.
     for (CLI::Option* opt : app.get_options()) {
-        if (!opt->get_positional() && opt->get_expected_min() >= 1 &&
-            (opt->get_expected_max() > 1 || opt->get_expected_max() < 0)) {
-            opt->expected(1);
+        if (!opt->get_positional() && opt->get_allow_extra_args()) {
+            opt->allow_extra_args(false);
         }
     }
     try {
