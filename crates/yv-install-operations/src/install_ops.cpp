@@ -238,7 +238,16 @@ InstallOutcome install(
                 batch[i].first.version().value_or(yv::Version({0})));
 
             if (batch[i].first.is_editable()) {
-                std::string url_str = batch[i].first.cache_key();
+                std::string url_str;
+                if (batch[i].first.is_source()) {
+                    if (auto* dsd = std::get_if<yv::dist::DirectorySourceDist>(
+                            &batch[i].first.as_source().inner())) {
+                        url_str = dsd->url.empty() ? ("file://" + dsd->install_path) : dsd->url;
+                    }
+                }
+                if (url_str.empty()) {
+                    url_str = batch[i].first.cache_key();
+                }
                 plan.cached.push_back(yv::dist::CachedDist::direct_url(
                     pkg_name, ver, wheel_path, url_str, true, local.hashes, local.cache_info));
             } else {

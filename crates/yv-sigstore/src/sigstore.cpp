@@ -432,9 +432,13 @@ std::optional<TransparencyLogEntry> parse_rekor_v1_entries(
     auto integrated_it = entry.find("integratedTime");
     auto ver_it = entry.find("verification");
 
+    auto is_non_neg_int = [](const nlohmann::json& v) -> bool {
+        return v.is_number_unsigned() || (v.is_number_integer() && v.get<int64_t>() >= 0);
+    };
+
     if (body_it == entry.end() || !body_it->is_string() ||
         log_id_it == entry.end() || !log_id_it->is_string() ||
-        log_index_it == entry.end() || !log_index_it->is_number_unsigned() ||
+        log_index_it == entry.end() || !is_non_neg_int(*log_index_it) ||
         integrated_it == entry.end() || !integrated_it->is_number_integer() ||
         ver_it == entry.end() || !ver_it->is_object()) {
         if (error_out) *error_out = "Invalid Rekor DSSE entry";
@@ -474,8 +478,8 @@ std::optional<TransparencyLogEntry> parse_rekor_v1_entries(
     auto prh = proof.find("rootHash");
     auto ph = proof.find("hashes");
     auto pck = proof.find("checkpoint");
-    if (pli == proof.end() || !pli->is_number_unsigned() ||
-        pts == proof.end() || !pts->is_number_unsigned() ||
+    if (pli == proof.end() || !is_non_neg_int(*pli) ||
+        pts == proof.end() || !is_non_neg_int(*pts) ||
         prh == proof.end() || !prh->is_string() ||
         ph == proof.end() || !ph->is_array() ||
         pck == proof.end() || !pck->is_string()) {

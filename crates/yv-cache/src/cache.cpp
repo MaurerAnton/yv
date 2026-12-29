@@ -206,8 +206,14 @@ fs::path WheelCache::root() const {
 }
 
 WheelCache WheelCache::from_url(WheelCacheKind k, const std::string& url) {
-    yv::cache_key::CanonicalUrl canon(url);
-    std::string digest = yv::cache_key::cache_digest(canon.str());
+    std::string digest;
+    try {
+        yv::cache_key::CanonicalUrl canon(url);
+        digest = yv::cache_key::cache_digest(canon.str());
+    } catch (...) {
+        // Локальные пути без схемы URL хешируем напрямую.
+        digest = yv::cache_key::cache_digest(url);
+    }
     switch (k) {
         case WheelCacheKind::Pypi: return pypi();
         case WheelCacheKind::Index: return index(std::move(digest));
