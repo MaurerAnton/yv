@@ -24,6 +24,9 @@ struct GlobalScope {
     bool has_index = false;
     bool has_resolver = false;
     bool has_installer = false;
+
+    explicit GlobalScope(GlobalArgs& g)
+        : global(g), index(g.index), resolver(g.resolver), installer(g.installer) {}
 };
 
 inline void attach_globals(CLI::App& app, GlobalScope& scope) {

@@ -20,7 +20,7 @@ PipCompileArgs parse_pip_compile(const std::vector<std::string>& tokens,
     GlobalScope scope{global};
     scope.has_index = true;
     scope.has_resolver = true;
-    apply_index_env(scope.index, env);
+    (void)env;
 
     PipCompileArgs args;
     CLI::App app{"Compile requirements into a locked set of outputs"};
@@ -83,7 +83,7 @@ PipInstallArgs parse_pip_install(const std::vector<std::string>& tokens,
     scope.has_index = true;
     scope.has_resolver = true;
     scope.has_installer = true;
-    apply_index_env(scope.index, env);
+    (void)env;
 
     PipInstallArgs args;
     CLI::App app{"Install packages into the current environment"};
@@ -265,7 +265,7 @@ ToolRunArgs parse_tool_run(const std::vector<std::string>& tokens,
     GlobalScope scope{global};
     scope.has_index = true;
     scope.has_resolver = true;
-    apply_index_env(scope.index, env);
+    (void)env;
 
     ToolRunArgs args;
     CLI::App app{"Run a command provided by a Python package"};
@@ -293,7 +293,7 @@ ToolInstallArgs parse_tool_install(const std::vector<std::string>& tokens,
     GlobalScope scope{global};
     scope.has_index = true;
     scope.has_resolver = true;
-    apply_index_env(scope.index, env);
+    (void)env;
 
     ToolInstallArgs args;
     CLI::App app{"Install commands provided by a Python package"};
@@ -322,7 +322,7 @@ ToolUpgradeArgs parse_tool_upgrade(const std::vector<std::string>& tokens,
     GlobalScope scope{global};
     scope.has_index = true;
     scope.has_resolver = true;
-    apply_index_env(scope.index, env);
+    (void)env;
 
     ToolUpgradeArgs args;
     CLI::App app{"Upgrade installed tools"};

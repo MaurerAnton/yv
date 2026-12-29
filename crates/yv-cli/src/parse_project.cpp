@@ -15,7 +15,7 @@ RunArgs parse_run(const std::vector<std::string>& tokens, GlobalArgs& global,
     scope.has_index = true;
     scope.has_resolver = true;
     scope.has_installer = true;
-    apply_index_env(scope.index, env);
+    (void)env;
 
     RunArgs args;
     CLI::App app{"Run a command or script"};
@@ -87,7 +87,7 @@ AddArgs parse_add(const std::vector<std::string>& tokens, GlobalArgs& global,
     scope.has_index = true;
     scope.has_resolver = true;
     scope.has_installer = true;
-    apply_index_env(scope.index, env);
+    (void)env;
 
     AddArgs args;
     std::string bounds_raw;
@@ -152,7 +152,7 @@ SyncArgs parse_sync(const std::vector<std::string>& tokens, GlobalArgs& global,
     scope.has_index = true;
     scope.has_resolver = true;
     scope.has_installer = true;
-    apply_index_env(scope.index, env);
+    (void)env;
 
     SyncArgs args;
     CLI::App app{"Update the project's environment"};

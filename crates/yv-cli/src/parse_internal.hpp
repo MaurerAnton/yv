@@ -85,6 +85,36 @@ struct InstallerBindings {
     std::string link_mode;
 };
 
+// Применить значения по умолчанию из окружения к IndexArgs.
+inline void apply_index_env(IndexArgs& idx, const std::vector<std::string>& env) {
+    if (auto v = get_env(env, "UV_INDEX", "YV_INDEX")) {
+        if (!v->empty()) idx.index = *v;
+    }
+    if (auto v = get_env(env, "UV_DEFAULT_INDEX", "YV_DEFAULT_INDEX")) {
+        if (!v->empty()) idx.default_index = *v;
+    }
+    if (auto v = get_env(env, "UV_INDEX_URL", "YV_INDEX_URL")) {
+        if (!v->empty()) idx.index_url = *v;
+    }
+    if (auto v = get_env(env, "UV_EXTRA_INDEX_URL", "YV_EXTRA_INDEX_URL")) {
+        auto vals = split_comma_list(*v);
+        idx.extra_index_url.insert(idx.extra_index_url.end(), vals.begin(), vals.end());
+    }
+    if (auto v = get_env(env, "UV_FIND_LINKS", "YV_FIND_LINKS")) {
+        auto vals = split_comma_list(*v);
+        idx.find_links.insert(idx.find_links.end(), vals.begin(), vals.end());
+    }
+    if (auto v = get_env(env, "UV_NO_INDEX", "YV_NO_INDEX")) {
+        idx.no_index = parse_env_bool(*v);
+    }
+    if (auto v = get_env(env, "UV_INDEX_STRATEGY", "YV_INDEX_STRATEGY")) {
+        if (auto parsed = parse_index_strategy(*v)) idx.index_strategy = *parsed;
+    }
+    if (auto v = get_env(env, "UV_KEYRING_PROVIDER", "YV_KEYRING_PROVIDER")) {
+        if (auto parsed = parse_keyring_provider(*v)) idx.keyring_provider = *parsed;
+    }
+}
+
 // Применить значения по умолчанию из переменных окружения к GlobalArgs.
 inline void apply_global_env(GlobalArgs& g, const std::vector<std::string>& env) {
     if (auto v = get_env(env, "UV_NO_CONFIG", "YV_NO_CONFIG")) {
@@ -143,36 +173,7 @@ inline void apply_global_env(GlobalArgs& g, const std::vector<std::string>& env)
     if (auto v = get_env(env, "UV_SHOW_SETTINGS", "YV_SHOW_SETTINGS")) {
         g.show_settings = parse_env_bool(*v);
     }
-}
-
-// Применить значения по умолчанию из окружения к IndexArgs.
-inline void apply_index_env(IndexArgs& idx, const std::vector<std::string>& env) {
-    if (auto v = get_env(env, "UV_INDEX", "YV_INDEX")) {
-        if (!v->empty()) idx.index = *v;
-    }
-    if (auto v = get_env(env, "UV_DEFAULT_INDEX", "YV_DEFAULT_INDEX")) {
-        if (!v->empty()) idx.default_index = *v;
-    }
-    if (auto v = get_env(env, "UV_INDEX_URL", "YV_INDEX_URL")) {
-        if (!v->empty()) idx.index_url = *v;
-    }
-    if (auto v = get_env(env, "UV_EXTRA_INDEX_URL", "YV_EXTRA_INDEX_URL")) {
-        auto vals = split_comma_list(*v);
-        idx.extra_index_url.insert(idx.extra_index_url.end(), vals.begin(), vals.end());
-    }
-    if (auto v = get_env(env, "UV_FIND_LINKS", "YV_FIND_LINKS")) {
-        auto vals = split_comma_list(*v);
-        idx.find_links.insert(idx.find_links.end(), vals.begin(), vals.end());
-    }
-    if (auto v = get_env(env, "UV_NO_INDEX", "YV_NO_INDEX")) {
-        idx.no_index = parse_env_bool(*v);
-    }
-    if (auto v = get_env(env, "UV_INDEX_STRATEGY", "YV_INDEX_STRATEGY")) {
-        if (auto parsed = parse_index_strategy(*v)) idx.index_strategy = *parsed;
-    }
-    if (auto v = get_env(env, "UV_KEYRING_PROVIDER", "YV_KEYRING_PROVIDER")) {
-        if (auto parsed = parse_keyring_provider(*v)) idx.keyring_provider = *parsed;
-    }
+    apply_index_env(g.index, env);
 }
 
 // Регистрация глобальных флагов на конкретной подкоманде CLI11.
