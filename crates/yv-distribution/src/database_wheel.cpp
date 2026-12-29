@@ -172,6 +172,9 @@ std::variant<LocalWheel, DistError> DistributionDatabase::get_or_build_wheel(
         built_wheel_path, built_wheel_path.filename().string(), package_name,
         bucket, tree.cache_info, hash_policy);
     if (auto* lw = std::get_if<LocalWheel>(&lw_var)) {
+        // Исходный built_wheel_path лежит во временном out_tmp и будет удалён при выходе,
+        // поэтому оставляем только постоянный распакованный каталог lw->target в archive-v0.
+        lw->wheel_file.reset();
         std::lock_guard<std::mutex> lock(cache_mutex_);
         wheel_cache_[key] = *lw;
     }

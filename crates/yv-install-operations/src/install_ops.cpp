@@ -233,7 +233,10 @@ InstallOutcome install(
                     "Failed to download or build `" + pkg_name + "`: " + dist_err->what());
             }
             const auto& local = std::get<yv::dist::LocalWheel>(res);
-            fs::path wheel_path = local.wheel_file.value_or(local.target);
+            std::error_code ec;
+            fs::path wheel_path = (!local.target.empty() && fs::exists(local.target, ec))
+                                      ? local.target
+                                      : local.wheel_file.value_or(local.target);
             yv::Version ver = local.version().value_or(
                 batch[i].first.version().value_or(yv::Version({0})));
 

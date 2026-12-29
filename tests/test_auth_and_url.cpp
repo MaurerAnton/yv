@@ -981,7 +981,13 @@ static void test_sigstore() {
 
     // Rekor v1 conversion (matching upstream test vector in uv-sigstore/src/lib.rs)
     {
-        std::string hex12(64, '1'), hex34(64, '3'), hexab(64, 'a');
+        auto repeat_hex = [](const char* pair) {
+            std::string s;
+            s.reserve(64);
+            for (int i = 0; i < 32; ++i) s += pair;
+            return s;
+        };
+        std::string hex12 = repeat_hex("12"), hex34 = repeat_hex("34"), hexab = repeat_hex("ab");
         nlohmann::json entry = {
             {"body", yv::auth::base64_encode("{}")},
             {"integratedTime", 1700000000},

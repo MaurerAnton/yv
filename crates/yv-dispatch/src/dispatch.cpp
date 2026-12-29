@@ -396,7 +396,10 @@ yv::installer::InstallReport BuildDispatch::install_build_requirements(
                     "Failed to prepare build dependency `" + pkg_name + "`: " + err->what());
             }
             const auto& local = std::get<yv::dist::LocalWheel>(outcome);
-            fs::path wheel_path = local.wheel_file.value_or(local.target);
+            std::error_code ec;
+            fs::path wheel_path = (!local.target.empty() && fs::exists(local.target, ec))
+                                      ? local.target
+                                      : local.wheel_file.value_or(local.target);
             yv::Version ver = local.version().value_or(
                 to_prepare[i].first.version().value_or(yv::Version({0})));
             plan.cached.push_back(yv::dist::CachedDist::registry(
