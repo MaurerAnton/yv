@@ -54,7 +54,7 @@ std::variant<BuildSystemSpec, std::string> BuildSystemSpec::parse_pyproject(std:
     spec.build_backend = "setuptools.build_meta:__legacy__";
 
     try {
-        ::toml::value doc = ::toml::parse(std::string(content));
+        ::toml::value doc = ::toml::parse_str(std::string(content));
         const auto& tbl = doc.as_table();
         auto it = tbl.find("build-system");
         if (it != tbl.end() && it->second.is_table()) {
@@ -145,7 +145,7 @@ std::optional<StaticMetadataResult> SourceDistBuilder::try_static_metadata_from_
     // Разбор pyproject.toml: если поле `dependencies` (или `optional-dependencies`)
     // помечено как dynamic в [project], статический быстрый путь неприменим.
     try {
-        ::toml::value doc = ::toml::parse(std::string(text));
+        ::toml::value doc = ::toml::parse_str(std::string(text));
         const auto& tbl = doc.as_table();
         auto proj_it = tbl.find("project");
         if (proj_it == tbl.end() || !proj_it->second.is_table()) {

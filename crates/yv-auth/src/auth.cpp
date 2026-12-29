@@ -677,12 +677,13 @@ TextCredentialStore TextCredentialStore::from_file(const fs::path& path) {
 std::optional<Credentials> TextCredentialStore::get_credentials(
     std::string_view url,
     std::optional<std::string_view> username) const {
+    DisplaySafeUrl parsed;
     try {
-        auto parsed = DisplaySafeUrl::parse_relaxed(url);
-        return get_credentials(parsed, username);
+        parsed = DisplaySafeUrl::parse_relaxed(url);
     } catch (...) {
         return std::nullopt;
     }
+    return get_credentials(parsed, username);
 }
 
 std::optional<Credentials> TextCredentialStore::get_credentials(
@@ -692,13 +693,20 @@ std::optional<Credentials> TextCredentialStore::get_credentials(
     std::string req_path = url.path();
     std::string req_norm(url.as_str());
 
-    // 1. Exact lookup first (service + username)
+    // 1. Exact lookup first (service + username), checking for ambiguity
+    const Credentials* exact_match = nullptr;
     for (const auto& e : _entries) {
         if (e.service.url() == req_norm) {
             if (!username.has_value() || e.credentials.username() == *username) {
-                return e.credentials;
+                if (exact_match != nullptr) {
+                    throw LookupError(url.to_redacted_string());
+                }
+                exact_match = &e.credentials;
             }
         }
+    }
+    if (exact_match != nullptr) {
+        return *exact_match;
     }
 
     // 2. Prefix match within the same realm
