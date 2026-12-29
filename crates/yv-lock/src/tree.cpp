@@ -273,7 +273,10 @@ struct TreeBuilder {
                      std::set<const Package*>& ancestors,
                      bool& truncated) const {
         const std::string key = yv::lock::package_cache_key(*pkg);
-        const auto& children = opt.invert ? rev_edges.at(pkg) : fwd_edges.at(pkg);
+        static const std::vector<const Package*> kEmptyEdges;
+        const auto& edge_map = opt.invert ? rev_edges : fwd_edges;
+        auto edge_it = edge_map.find(pkg);
+        const auto& children = (edge_it != edge_map.end()) ? edge_it->second : kEmptyEdges;
 
         // Проверка дедупликации и отсечения по глубине
         bool already_expanded = !opt.no_dedupe && expanded.contains(key) && !children.empty();

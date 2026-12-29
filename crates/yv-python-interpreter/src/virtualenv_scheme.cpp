@@ -54,21 +54,34 @@ bool is_valid_virtualenv_root(const std::filesystem::path& root) {
 
 // Версия Python из pyvenv.cfg (поля version_info или version)
 std::optional<PythonVersion> virtualenv_version_from_cfg(const std::filesystem::path& root) {
+    auto parse_cfg_ver = [](const std::string& raw) -> std::optional<PythonVersion> {
+        auto parsed = PythonVersion::parse(raw);
+        if (std::holds_alternative<PythonVersion>(parsed)) {
+            return std::get<PythonVersion>(parsed);
+        }
+        // Формат virtualenv: `3.12.8.final.0` / `3.12.8.alpha.1` / `3.12.8 (tags/...)`
+        auto sp = raw.find(' ');
+        std::string token = (sp == std::string::npos) ? raw : raw.substr(0, sp);
+        for (const char* suffix : {".final", ".alpha", ".beta", ".candidate"}) {
+            auto pos = token.find(suffix);
+            if (pos != std::string::npos) {
+                token = token.substr(0, pos);
+                break;
+            }
+        }
+        auto parsed2 = PythonVersion::parse(token);
+        if (std::holds_alternative<PythonVersion>(parsed2)) {
+            return std::get<PythonVersion>(parsed2);
+        }
+        return std::nullopt;
+    };
+
     auto cfg = root / "pyvenv.cfg";
     if (auto vi = parse_pyvenv_value(cfg, "version_info")) {
-        auto parsed = PythonVersion::parse(*vi);
-        if (std::holds_alternative<PythonVersion>(parsed)) {
-            return std::get<PythonVersion>(parsed);
-        }
+        if (auto res = parse_cfg_ver(*vi)) return res;
     }
     if (auto v = parse_pyvenv_value(cfg, "version")) {
-        // Обычно строка вида "3.12.8"
-        auto sp = v->find(' ');
-        std::string first = (sp == std::string::npos) ? *v : v->substr(0, sp);
-        auto parsed = PythonVersion::parse(first);
-        if (std::holds_alternative<PythonVersion>(parsed)) {
-            return std::get<PythonVersion>(parsed);
-        }
+        if (auto res = parse_cfg_ver(*v)) return res;
     }
     return std::nullopt;
 }

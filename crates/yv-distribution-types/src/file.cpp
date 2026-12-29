@@ -33,11 +33,15 @@ yv::DisplaySafeUrl FileLocation::resolve(const IndexUrl& base) const {
     if (!base_url.empty() && base_url.back() != '/') {
         base_url.push_back('/');
     }
-    std::string rel = value_;
-    while (!rel.empty() && rel.front() == '/') {
-        rel.erase(rel.begin());
+    try {
+        return yv::DisplaySafeUrl::parse_relaxed(base_url).join(value_);
+    } catch (...) {
+        std::string rel = value_;
+        while (!rel.empty() && rel.front() == '/') {
+            rel.erase(rel.begin());
+        }
+        return yv::DisplaySafeUrl::parse_relaxed(base_url + rel);
     }
-    return yv::DisplaySafeUrl::parse_relaxed(base_url + rel);
 }
 
 // ============================================================

@@ -51,9 +51,24 @@ PyProjectToml PyProjectToml::from_toml_str(std::string_view raw, std::string_vie
     pyproject.raw_text = std::string(raw);
     const auto& tbl = root.as_table();
 
+    // Определяем, объявляет ли манифест корень воркспейса ([tool.uv.workspace] / [tool.yv.workspace]).
+    bool has_workspace_table = false;
+    if (auto tool_it = tbl.find("tool"); tool_it != tbl.end() && tool_it->second.is_table()) {
+        const auto& tt = tool_it->second.as_table();
+        for (const char* key : {"uv", "yv"}) {
+            if (auto sub = tt.find(key); sub != tt.end() && sub->second.is_table()) {
+                if (sub->second.as_table().contains("workspace")) {
+                    has_workspace_table = true;
+                    break;
+                }
+            }
+        }
+    }
+
     // [project]
     if (auto it = tbl.find("project"); it != tbl.end()) {
-        pyproject.project = ProjectMetadata::from_toml_table(it->second, file_path);
+        pyproject.project = ProjectMetadata::from_toml_table(
+            it->second, file_path, has_workspace_table);
     }
 
     // [build-system]

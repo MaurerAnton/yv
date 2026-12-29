@@ -388,10 +388,13 @@ std::string RegistryClient::resolve_file_url(const yv::dist::File& file,
     if (file.url().is_absolute()) {
         return file.url().raw();
     }
-    std::string base = normalize_index_base(index.url());
-    std::string pkg_dir = append_path_segment(std::move(base), "");
-    (void)pkg_dir;
-    return base + file.url().raw();
+    try {
+        std::string base_str = normalize_index_base(index.url());
+        return yv::DisplaySafeUrl::parse_relaxed(base_str).join(file.url().raw()).to_raw_string();
+    } catch (...) {
+        std::string base = normalize_index_base(index.url());
+        return base + file.url().raw();
+    }
 }
 
 std::optional<WheelMetadataResult> RegistryClient::read_metadata(const yv::dist::File& file,

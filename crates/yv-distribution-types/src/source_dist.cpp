@@ -207,6 +207,15 @@ std::optional<std::string> Dist::name() const {
     if (auto wf = as_built().parsed_filename(); wf.has_value()) {
         return wf->name.as_str();
     }
+    // Фолбэк для нестандартных имён wheel (например, с дефисом в имени пакета)
+    const std::string fname = as_built().filename();
+    if (!fname.empty() && fname.ends_with(".whl")) {
+        for (std::size_t i = 1; i + 1 < fname.size(); ++i) {
+            if (fname[i] == '-' && std::isdigit(static_cast<unsigned char>(fname[i + 1]))) {
+                return yv::PackageName::normalize(fname.substr(0, i));
+            }
+        }
+    }
     return std::nullopt;
 }
 

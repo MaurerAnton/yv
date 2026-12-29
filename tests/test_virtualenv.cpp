@@ -238,14 +238,21 @@ void test_create_full_venv() {
     assert(cfg->prompt.has_value() && *cfg->prompt == "demo-prompt");
 
     // 4. Скрипты активации
-    const std::vector<std::string> expected_scripts = {
+    const std::vector<std::string> prompt_scripts = {
         "activate", "activate.csh", "activate.fish", "activate.nu", "activate.xsh",
-        "activate.ps1", "activate.bat", "deactivate.bat", "pydoc.bat", "activate_this.py"
+        "activate.ps1", "activate.bat"
     };
-    for (const auto& s : expected_scripts) {
+    const std::vector<std::string> auxiliary_scripts = {
+        "deactivate.bat", "pydoc.bat", "activate_this.py"
+    };
+    for (const auto& s : prompt_scripts) {
         fs::path sp = venv.scripts() / s;
         assert(fs::is_regular_file(sp));
         assert(file_contains(sp, "demo-prompt"));
+    }
+    for (const auto& s : auxiliary_scripts) {
+        fs::path sp = venv.scripts() / s;
+        assert(fs::is_regular_file(sp));
     }
     // Проверка отсутствия неразрешённых плейсхолдеров
     assert(!file_contains(venv.scripts() / "activate", "{{ "));

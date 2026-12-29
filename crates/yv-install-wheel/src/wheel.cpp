@@ -477,7 +477,13 @@ void install_unpacked_wheel(const Layout& layout,
                 add_or_replace_record_entry(record, std::move(re));
             }
         }
-        // 2.e Удаляем пустой `.data` каталог
+        // 2.e Удаляем пустой `.data` каталог и устаревшие записи `.data/...` из RECORD
+        const std::string data_prefix = data_dir.filename().string() + "/";
+        record.erase(std::remove_if(record.begin(), record.end(),
+                                    [&](const RecordEntry& e) {
+                                        return e.path.starts_with(data_prefix);
+                                    }),
+                     record.end());
         fs::remove_all(data_dir);
     }
 

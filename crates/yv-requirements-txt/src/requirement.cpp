@@ -391,7 +391,15 @@ RequirementsTxtRequirement RequirementsTxtRequirement::parse(std::string_view in
 // ============================================================
 
 yv::dist::Requirement RequirementEntry::to_dist_requirement() const {
-    const auto& req = requirement.requirement();
+    yv::Requirement req;
+    if (requirement.is_named()) {
+        req = requirement.requirement();
+    } else {
+        req.name = requirement.name();
+        if (auto u = requirement.direct_url()) {
+            req.url = u->as_str();
+        }
+    }
     auto url = requirement.direct_url();
     yv::dist::RequirementSource source;
 

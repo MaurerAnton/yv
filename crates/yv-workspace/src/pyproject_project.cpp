@@ -157,7 +157,8 @@ std::optional<VersionSpecifiers> ProjectMetadata::parsed_requires_python() const
 }
 
 ProjectMetadata ProjectMetadata::from_toml_table(const ::toml::value& table,
-                                                 const std::string& file_path) {
+                                                 const std::string& file_path,
+                                                 bool allow_missing_version) {
     if (!table.is_table()) {
         throw PyprojectTomlError(PyprojectTomlError::Kind::Toml,
                                  "Expected `[project]` to be a table", file_path);
@@ -180,13 +181,19 @@ ProjectMetadata ProjectMetadata::from_toml_table(const ::toml::value& table,
     // dynamic
     meta.dynamic = get_string_array(tbl, "dynamic", file_path);
 
-    // version (опционально при разборе workspace/виртуальных корней, как в upstream uv)
+    // version (обязательное, если не dynamic и не виртуальный корень воркспейса)
     if (auto it = tbl.find("version"); it != tbl.end()) {
         if (!it->second.is_string()) {
             throw PyprojectTomlError(PyprojectTomlError::Kind::Toml,
                                      "Expected string for `project.version`", file_path);
         }
         meta.version = it->second.as_string();
+    } else if (!allow_missing_version && !meta.is_dynamic("version")) {
+        throw PyprojectTomlError(
+            PyprojectTomlError::Kind::MissingVersion,
+            "`pyproject.toml` is using the `[project]` table, but the required "
+            "`project.version` field is neither set nor present in the `project.dynamic` list",
+            file_path);
     }
 
     if (auto it = tbl.find("description"); it != tbl.end() && it->second.is_string()) {

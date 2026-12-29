@@ -164,6 +164,24 @@ MockUploadCapture parse_multipart(const httplib::Request& req) {
     }
     cap.raw_body = req.body;
 
+    // cpp-httplib автоматически разбирает multipart/form-data в req.files (очищая req.body).
+    if (!req.files.empty()) {
+        for (const auto& [field_name, mf] : req.files) {
+            if (!mf.filename.empty()) {
+                MockUploadedFile uf;
+                uf.field_name = field_name;
+                uf.filename = mf.filename;
+                uf.content_type = mf.content_type;
+                uf.bytes.assign(mf.content.begin(), mf.content.end());
+                cap.files[field_name] = std::move(uf);
+            } else {
+                cap.fields[field_name] = mf.content;
+                cap.multi_fields[field_name].push_back(mf.content);
+            }
+        }
+        return cap;
+    }
+
     const std::string content_type = req.get_header_value("Content-Type");
     std::string boundary;
     if (const auto bpos = content_type.find("boundary="); bpos != std::string::npos) {
@@ -962,85 +980,16 @@ void MockPyPIServer::setup_routes() {
 
         const std::string range_hdr = req.get_header_value("Range");
         if (!range_hdr.empty()) {
-            // Поддерживаем формат: bytes=start-end | bytes=start- | bytes=-suffix
-            const std::size_t eq = range_hdr.find('=');
-            const std::string spec = (eq == std::string::npos) ? range_hdr : range_hdr.substr(eq + 1);
-            const std::size_t dash = spec.find('-');
-            const std::size_t total = payload.size();
-
-            auto parse_size = [](const std::string& s) -> std::optional<std::size_t> {
-                if (s.empty()) {
-                    return std::nullopt;
-                }
-                std::size_t val = 0;
-                for (char c : s) {
-                    if (!std::isdigit(static_cast<unsigned char>(c))) {
-                        return std::nullopt;
-                    }
-                    val = val * 10 + static_cast<std::size_t>(c - '0');
-                }
-                return val;
-            };
-
-            bool valid_range = false;
-            std::size_t start = 0;
-            std::size_t end = 0;
-            if (dash != std::string::npos && total > 0) {
-                const std::string left = trim(spec.substr(0, dash));
-                const std::string right = trim(spec.substr(dash + 1));
-                if (left.empty() && !right.empty()) {
-                    // Суффиксный диапазон: последние N байт.
-                    if (auto suffix = parse_size(right); suffix.has_value() && *suffix > 0) {
-                        const std::size_t len = std::min(*suffix, total);
-                        start = total - len;
-                        end = total - 1;
-                        valid_range = true;
-                    }
-                } else if (!left.empty()) {
-                    if (auto s = parse_size(left); s.has_value() && *s < total) {
-                        start = *s;
-                        if (right.empty()) {
-                            end = total - 1;
-                        } else if (auto e = parse_size(right); e.has_value()) {
-                            if (*e >= start) {
-                                end = std::min(*e, total - 1);
-                            }
-                        }
-                        if (end >= start) {
-                            valid_range = true;
-                        }
-                    }
-                }
-            }
-
-            if (!valid_range) {
-                res.status = 416;
-                res.set_header("Content-Range", "bytes */" + std::to_string(total));
-                res.set_content("Range Not Satisfiable", "text/plain");
-                state_->record(req, res);
-                return;
-            }
-
-            const std::size_t slice_len = end - start + 1;
-            res.status = 206;
-            res.set_header("Content-Range",
-                           "bytes " + std::to_string(start) + "-" + std::to_string(end) + "/" +
-                               std::to_string(total));
-            res.set_header("Content-Length", std::to_string(slice_len));
-            res.set_header("Content-Type", content_type);
-            if (slice_len > 0) {
-                res.body.assign(reinterpret_cast<const char*>(payload.data() + start), slice_len);
-            }
+            // Передаём полное тело с res.status = -1: cpp-httplib сам применяет Range
+            // (206 + Content-Range для bytes=start-end / bytes=start- / bytes=-suffix, и 416 при выходе за границы).
+            res.status = -1;
+            res.set_content(reinterpret_cast<const char*>(payload.data()), payload.size(), content_type);
             state_->record(req, res);
             return;
         }
 
         res.status = 200;
-        res.set_header("Content-Length", std::to_string(payload.size()));
-        res.set_header("Content-Type", content_type);
-        if (!payload.empty()) {
-            res.body.assign(reinterpret_cast<const char*>(payload.data()), payload.size());
-        }
+        res.set_content(reinterpret_cast<const char*>(payload.data()), payload.size(), content_type);
         state_->record(req, res);
     };
 

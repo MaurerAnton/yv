@@ -3,6 +3,7 @@
 // Без std::system() и popen()!
 
 #include "yv/install_wheel.hpp"
+#include "yv/normalize.hpp"
 
 #include "yv/fs.hpp"
 #include "yv/unix.hpp"
@@ -204,11 +205,15 @@ bool WheelInstaller::uninstall(const std::string& dist_name,
     fs::path target(target_dir);
     if (!fs::exists(target, ec)) return false;
 
-    // Ищем каталог `<dist_name>-*.dist-info`
+    // Ищем каталог `<dist_name>-*.dist-info` с учётом PEP 503 нормализации имён
+    const std::string norm_target = yv::PackageName::normalize(dist_name);
     for (const auto& entry : fs::directory_iterator(target, ec)) {
         if (!entry.is_directory(ec)) continue;
         std::string fname = entry.path().filename().string();
-        if (fname.starts_with(dist_name + "-") && fname.ends_with(".dist-info")) {
+        if (!fname.ends_with(".dist-info")) continue;
+        auto dash = fname.find('-');
+        if (dash == std::string::npos) continue;
+        if (yv::PackageName::normalize(fname.substr(0, dash)) == norm_target) {
             try {
                 uninstall_wheel(entry.path());
                 return true;
@@ -230,11 +235,15 @@ std::vector<std::string> WheelInstaller::get_installed_files(
     fs::path target(target_dir);
     if (!fs::exists(target, ec)) return files;
 
-    // Сначала пробуем прочитать RECORD из подходящего `.dist-info`
+    // Сначала пробуем прочитать RECORD из подходящего `.dist-info` с учётом нормализации
+    const std::string norm_target = yv::PackageName::normalize(dist_name);
     for (const auto& entry : fs::directory_iterator(target, ec)) {
         if (!entry.is_directory(ec)) continue;
         std::string fname = entry.path().filename().string();
-        if (fname.starts_with(dist_name + "-") && fname.ends_with(".dist-info")) {
+        if (!fname.ends_with(".dist-info")) continue;
+        auto dash = fname.find('-');
+        if (dash == std::string::npos) continue;
+        if (yv::PackageName::normalize(fname.substr(0, dash)) == norm_target) {
             fs::path record_path = entry.path() / "RECORD";
             if (fs::exists(record_path, ec)) {
                 auto entries = read_record_file(record_path, true);

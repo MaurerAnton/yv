@@ -150,7 +150,8 @@ struct ProjectMetadata {
 
     /// Разобрать таблицу `[project]`.
     static ProjectMetadata from_toml_table(const ::toml::value& table,
-                                           const std::string& file_path = {});
+                                           const std::string& file_path = {},
+                                           bool allow_missing_version = false);
 };
 
 // ============================================================================

@@ -98,7 +98,8 @@ public:
                     ch = content_[pos_++];
                     if (ch == '\n' || ch == '\t' || ch == '\r' || ch == ' ') {
                         if (ch == '\n') {
-                            lineno_++;
+                            // Не поглощаем '\n', чтобы lineno() оставался на строке текущего токена.
+                            --pos_;
                         }
                         return token;
                     }

@@ -259,19 +259,10 @@ static void test_mock_pypi_server() {
         }
     });
 
-    // 3. /range с поддержкой Range 206
+    // 3. /range с поддержкой Range 206 (cpp-httplib сам применяет Range при unset status)
     const std::string blob = "0123456789ABCDEF";
     svr.Get("/range", [&](const httplib::Request& req, httplib::Response& res) {
-        if (req.has_header("Range")) {
-            std::string rng = req.get_header_value("Range");
-            if (rng == "bytes=4-7") {
-                res.status = 206;
-                res.set_header("Content-Range", "bytes 4-7/16");
-                res.set_content("4567", "application/octet-stream");
-                return;
-            }
-        }
-        res.status = 200;
+        (void)req;
         res.set_content(blob, "application/octet-stream");
     });
 

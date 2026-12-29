@@ -1137,11 +1137,23 @@ fs::path bin_install_from_urls(Binary binary,
                 // Поиск извлечённого бинарника (паритет с upstream download_and_unpack L826-844)
                 fs::path extracted_binary;
                 if (format == ArchiveFormat::Zip) {
-                    // Windows ZIP-архивы содержат бинарник прямо в корне
+                    // Windows ZIP-архивы содержат бинарник прямо в корне (с фолбэком без .exe)
                     extracted_binary = extract_dir / exe_name;
+                    if (!fs::exists(extracted_binary, ec)) {
+                        fs::path fallback = extract_dir / std::string(binary_name(binary));
+                        if (fs::exists(fallback, ec)) {
+                            extracted_binary = std::move(fallback);
+                        }
+                    }
                 } else {
                     // tar.gz содержит бинарник в подкаталоге <name>-<platform>/
                     extracted_binary = extract_dir / bin_dir_name / exe_name;
+                    if (!fs::exists(extracted_binary, ec)) {
+                        fs::path fallback = extract_dir / bin_dir_name / std::string(binary_name(binary));
+                        if (fs::exists(fallback, ec)) {
+                            extracted_binary = std::move(fallback);
+                        }
+                    }
                 }
 
                 if (!fs::exists(extracted_binary, ec) || ec) {
@@ -1363,6 +1375,7 @@ fs::path bin_install(const BinInstallOptions& options, yv::cache::Cache& cache) 
         } else if (options.version.is_pinned() && options.version.pinned_version().has_value()) {
             ver_str = options.version.pinned_version()->to_string();
         }
+        const std::string_view target_exe_suffix = plat.os.is_windows() ? ".exe" : "";
         return bin_install_from_urls(options.binary,
                                      ver_str,
                                      {*file_url},
@@ -1374,7 +1387,8 @@ fs::path bin_install(const BinInstallOptions& options, yv::cache::Cache& cache) 
                                          ? std::optional<std::string_view>(*options.expected_sha256)
                                          : std::nullopt,
                                      options.max_retries,
-                                     options.timeout_secs);
+                                     options.timeout_secs,
+                                     target_exe_suffix);
     }
 
     // Если подготовлена ResolvedVersion
