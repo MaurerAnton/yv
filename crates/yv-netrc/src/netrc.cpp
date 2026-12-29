@@ -164,6 +164,8 @@ Netrc Netrc::parse(std::string_view content) {
             entryname = "default";
         } else if (tt == "macdef") {
             entryname = lexer.get_token();
+            // Дочитать остаток заголовка macdef до конца строки
+            lexer.read_line();
             std::vector<std::string> lines;
             for (;;) {
                 std::string line = lexer.read_line();

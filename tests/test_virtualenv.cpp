@@ -329,6 +329,7 @@ void test_relocatable_clear_and_on_existing() {
 
     // 4. --clear на существующем venv удаляет старые файлы
     VenvCreateOptions clear_opts = reloc_opts;
+    clear_opts.on_existing.reset();
     clear_opts.clear = true;
     clear_opts.clear_non_virtualenv = ClearNonVirtualenv::Allow;
     create_venv(clear_opts);
@@ -339,6 +340,7 @@ void test_relocatable_clear_and_on_existing() {
     fs::create_directories(non_venv);
     { std::ofstream f(non_venv / "data.txt"); f << "x\n"; }
     VenvCreateOptions clear_err = reloc_opts;
+    clear_err.on_existing.reset();
     clear_err.location = non_venv;
     clear_err.clear = true;
     clear_err.clear_non_virtualenv = ClearNonVirtualenv::Error;

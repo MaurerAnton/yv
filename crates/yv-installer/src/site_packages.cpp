@@ -413,10 +413,9 @@ void SitePackages::rebuild_name_index() {
     for (std::size_t i = 0; i < entries_.size(); ++i) {
         if (!entries_[i].has_value() || entries_[i]->removed) continue;
         const auto& dist = entries_[i]->dist;
-        std::size_t new_idx = distributions_.size();
         distributions_.push_back(dist);
         std::string key = normalize_key(dist.name());
-        by_name_[key].push_back(new_idx);
+        by_name_[key].push_back(i);
     }
 }
 

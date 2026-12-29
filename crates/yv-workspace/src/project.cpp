@@ -124,7 +124,7 @@ Project::Project(PackageMember current_project, std::shared_ptr<Workspace> works
     }
 }
 
-const PackageName& Project::current_project_name() const {
+PackageName Project::current_project_name() const {
     return current_project_.package_name();
 }
 

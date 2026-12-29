@@ -320,9 +320,9 @@ public:
     const std::filesystem::path& root() const noexcept { return current_project_.root_dir; }
     const PyProjectToml& pyproject_toml() const noexcept { return current_project_.pyproject_toml; }
     const PackageMember& current_project() const noexcept { return current_project_; }
-    const PackageName& current_project_name() const;
+    PackageName current_project_name() const;
     ProjectName project_name() const;
-    const PackageName& package_name() const { return current_project_name(); }
+    PackageName package_name() const { return current_project_name(); }
     const std::string& name() const;
 
     /// Все участники воркспейса.

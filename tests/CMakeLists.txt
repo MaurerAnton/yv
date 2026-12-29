@@ -79,3 +79,14 @@ yv_add_test(audit test_audit.cpp yv_audit httplib::httplib nlohmann_json::nlohma
 yv_add_test(publish test_publish.cpp yv_publish yv_test)
 yv_add_test(harness test_harness.cpp yv_test yv_extract httplib::httplib nlohmann_json::nlohmann_json Threads::Threads)
 yv_add_test(cli test_cli.cpp yv_cli)
+
+# Операционный слой высокого уровня (Wave 5B)
+yv_add_test(ops_resolve_install test_ops_resolve_install.cpp
+    yv_dispatch yv_resolve_operations yv_install_operations yv_test
+)
+yv_add_test(ops_lock_audit test_ops_lock_audit.cpp
+    yv_lock_operations yv_audit_operations yv_test httplib::httplib Threads::Threads
+)
+yv_add_test(ops_environment test_ops_environment.cpp
+    yv_environment_operations yv_lock_operations yv_unix yv_test
+)

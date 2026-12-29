@@ -1273,8 +1273,6 @@ std::optional<fs::path> find_installed_binary(const yv::cache::Cache& cache,
     if (!fs::is_directory(base, ec)) {
         return std::nullopt;
     }
-    const std::string exe_name = binary_executable(binary);
-
     // Подбор триплета платформы, если он явно не задан
     std::string plat_str;
     if (platform_name.has_value()) {
@@ -1285,6 +1283,9 @@ std::optional<fs::path> find_installed_binary(const yv::cache::Cache& cache,
             plat_str = std::get<yv::platform::Platform>(plat_res).as_cargo_dist_triple();
         }
     }
+    const std::string_view exe_suffix =
+        (plat_str.find("windows") != std::string::npos) ? ".exe" : "";
+    const std::string exe_name = binary_executable(binary, exe_suffix);
 
     if (version.has_value()) {
         fs::path candidate = base / fs::path(std::string(*version)) /

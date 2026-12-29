@@ -300,7 +300,7 @@ void test_render_tree() {
     opt.marker_env = make_linux_env();
     std::string t = render_tree(lock, opt);
     assert(t.find("my-app v0.1.0") != std::string::npos);
-    assert(t.find("├── requests v2.31.0") != std::string::npos);
+    assert(t.find("└── requests v2.31.0") != std::string::npos);
     assert(t.find("└── urllib3 v2.2.0") != std::string::npos);
     assert(t.find("pywin32 v306") == std::string::npos);
 
