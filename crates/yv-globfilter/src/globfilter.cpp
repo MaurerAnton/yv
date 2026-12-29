@@ -178,7 +178,12 @@ void check_portable_glob(std::string_view glob, PortableGlobParser mode) {
                 start_or_slash = false;
             }
         } else if ((static_cast<unsigned char>(c) >= 0x80) ||
-                   std::isalnum(static_cast<unsigned char>(c))) {
+                   std::isalnum(static_cast<unsigned char>(c)) ||
+                   (mode == PortableGlobParser::Uv &&
+                    (c == '~' || c == '+' || c == '@' || c == '%' || c == '=' ||
+                     c == ',' || c == ':' || c == ';' || c == '#' || c == '!' ||
+                     c == '^' || c == '$' || c == '&' || c == '(' || c == ')' ||
+                     c == '\'' || c == '`' || c == ' '))) {
             start_or_slash = false;
             ++pos;
         } else {

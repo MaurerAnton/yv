@@ -344,14 +344,8 @@ DisplaySafeUrl::Parts DisplaySafeUrl::parse_parts(std::string_view input) {
     if (colon == std::string_view::npos || colon == 0) {
         throw DisplaySafeUrlError("relative URL without a base", DisplaySafeUrlErrorKind::RelativeUrlWithoutBase);
     }
-    for (std::size_t i = 0; i <= colon; ++i) {
+    for (std::size_t i = 0; i < colon; ++i) {
         char c = input[i];
-        if (i == colon) {
-            if (!is_valid_scheme_char(c, i == 0)) {
-                throw DisplaySafeUrlError("relative URL without a base", DisplaySafeUrlErrorKind::RelativeUrlWithoutBase);
-            }
-            break;
-        }
         if (!is_valid_scheme_char(c, i == 0)) {
             throw DisplaySafeUrlError("relative URL without a base", DisplaySafeUrlErrorKind::RelativeUrlWithoutBase);
         }

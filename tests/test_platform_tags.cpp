@@ -224,7 +224,8 @@ void test_platform_tag_parse() {
            PlatformTag::macos(11, 0, BinaryFormat::Universal2));
     assert(PlatformTag::parse_or_throw("macosx_11_0_arm64").is_arm());
     assert(PlatformTag::parse_or_throw("manylinux_2_17_x86_64").is_x86_64());
-    assert(PlatformTag::parse_or_throw("manylinux_2_17_x86_64").is_x86());
+    assert(!PlatformTag::parse_or_throw("manylinux_2_17_x86_64").is_x86());
+    assert(PlatformTag::parse_or_throw("manylinux_2_17_i686").is_x86());
     assert(PlatformTag::parse_or_throw("win32").is_x86());
     assert(PlatformTag::parse_or_throw("win_amd64").is_x86_64());
     assert(PlatformTag::parse_or_throw("win_arm64").is_arm());

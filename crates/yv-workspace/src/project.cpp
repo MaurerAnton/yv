@@ -1,5 +1,6 @@
 // yv-workspace: реализации Project, ProjectWorkspace и совместимого ProjectConfig
 #include "yv/workspace/workspace.hpp"
+#include <toml.hpp>
 
 #include <fstream>
 #include <sstream>
@@ -61,6 +62,25 @@ ProjectConfig ProjectConfig::from_toml(const std::string& toml_content) {
         }
         for (const auto& [k, v] : proj.scripts) {
             cfg.scripts_.emplace_back(k, v);
+        }
+    }
+
+    // Совместимость со старым форматом тестов: верхнеуровневая секция `[optional-dependencies]`.
+    if (cfg.optional_deps_.empty()) {
+        try {
+            auto raw_toml = ::toml::parse_str(toml_content);
+            if (raw_toml.is_table() && raw_toml.as_table().contains("optional-dependencies") &&
+                raw_toml.as_table().at("optional-dependencies").is_table()) {
+                for (const auto& [grp, arr] : raw_toml.as_table().at("optional-dependencies").as_table()) {
+                    if (!arr.is_array()) continue;
+                    std::vector<std::string> deps;
+                    for (const auto& item : arr.as_array()) {
+                        if (item.is_string()) deps.push_back(item.as_string());
+                    }
+                    cfg.optional_deps_.emplace(grp, std::move(deps));
+                }
+            }
+        } catch (...) {
         }
     }
 

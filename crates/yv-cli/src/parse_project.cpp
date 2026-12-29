@@ -41,11 +41,11 @@ RunArgs parse_run(const std::vector<std::string>& tokens, GlobalArgs& global,
     app.add_flag("--active", args.active, "Prefer the active virtual environment");
     app.add_flag("--all-packages", args.all_packages, "Sync all packages in the workspace");
     app.add_flag("--package", args.package, "Sync the specified package");
-    app.add_flag("--no-editable", args.no_editable, "Install any editable dependencies as non-editable");
     app.add_flag("--inexact", args.inexact, "Do not remove extraneous packages");
     app.add_flag("--exact", args.exact, "Perform an exact sync");
 
     parse_with_command_tail(app, tokens, scope, args.command, args.passthrough_args, error);
+    args.no_editable = args.installer.no_editable;
     return args;
 }
 
@@ -170,7 +170,6 @@ SyncArgs parse_sync(const std::vector<std::string>& tokens, GlobalArgs& global,
     app.add_flag("--active", args.active, "Prefer the active virtual environment");
     app.add_flag("--no-install-project", args.no_install_project, "Do not install the current project");
     app.add_flag("--no-install-workspace", args.no_install_workspace, "Do not install any workspace members");
-    app.add_flag("--no-editable", args.no_editable, "Install any editable dependencies as non-editable");
     app.add_option("-p,--python", args.python, "The Python interpreter to use");
     app.add_flag("--reinstall", args.reinstall, "Reinstall all packages");
     app.add_flag("--upgrade", args.upgrade, "Allow package upgrades");
@@ -180,6 +179,7 @@ SyncArgs parse_sync(const std::vector<std::string>& tokens, GlobalArgs& global,
     app.add_flag("--package", args.package, "Sync a specific package in the workspace");
 
     if (!run_parse(app, tokens, scope, error)) return {};
+    args.no_editable = args.installer.no_editable;
     return args;
 }
 

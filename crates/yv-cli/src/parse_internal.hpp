@@ -62,6 +62,8 @@ inline std::vector<std::string> collect_process_env() {
 
 // Временные буферы для строкового разбора перечислений (совместимость с CLI11 2.x).
 struct GlobalBindings {
+    int quiet = 0;
+    int verbose = 0;
     std::string color;
     std::string python_preference;
     std::string python_downloads;
@@ -175,8 +177,8 @@ inline void apply_index_env(IndexArgs& idx, const std::vector<std::string>& env)
 
 // Регистрация глобальных флагов на конкретной подкоманде CLI11.
 inline void add_global_options(CLI::App& app, GlobalArgs& g, GlobalBindings& b) {
-    app.add_flag("-q,--quiet", g.quiet, "Use quiet output");
-    app.add_flag("-v,--verbose", g.verbose, "Use verbose output");
+    app.add_flag("-q,--quiet", b.quiet, "Use quiet output");
+    app.add_flag("-v,--verbose", b.verbose, "Use verbose output");
     app.add_flag("--no-color", g.no_color, "Disable colors");
     app.add_option("--color", b.color, "Control the use of color in output");
     app.add_flag("--no-config", g.no_config, "Avoid discovering configuration files");
@@ -202,6 +204,8 @@ inline void add_global_options(CLI::App& app, GlobalArgs& g, GlobalBindings& b) 
 
 // Финализация строковых буферов GlobalBindings в типизированные поля.
 inline bool finalize_global_bindings(GlobalArgs& g, const GlobalBindings& b, std::string& error) {
+    g.quiet += b.quiet;
+    g.verbose += b.verbose;
     if (!b.color.empty()) {
         auto parsed = parse_color_choice(b.color);
         if (!parsed) {

@@ -132,7 +132,9 @@ public:
     auto operator<=>(const PackageName& other) const noexcept {
         return normalized_ <=> other.normalized_;
     }
-    bool operator==(const PackageName& other) const noexcept = default;
+    bool operator==(const PackageName& other) const noexcept {
+        return normalized_ == other.normalized_;
+    }
 
     friend bool operator==(const PackageName& a, std::string_view b) noexcept {
         return a.normalized_ == b;

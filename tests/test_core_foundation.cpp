@@ -70,7 +70,7 @@ static void test_macros() {
     int YV_CONCAT(my_var_, 42) = 7;
     TEST_ASSERT(my_var_42 == 7);
     TEST_ASSERT(YV_LIKELY(true));
-    TEST_ASSERT(YV_UNLIKELY(false));
+    TEST_ASSERT(!YV_UNLIKELY(false));
 }
 
 // ============================================================

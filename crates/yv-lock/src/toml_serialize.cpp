@@ -262,18 +262,17 @@ std::string serialize_lock_toml(const Lock& lock) {
         }
 
         if (pkg.sdist.has_value()) {
-            oss << "\n[package.sdist]\n";
-            oss << format_sdist_inline(*pkg.sdist) << "\n";
+            oss << "sdist = " << format_sdist_inline(*pkg.sdist) << "\n";
         }
 
         if (!pkg.wheels.empty()) {
             std::vector<Wheel> wheels = pkg.wheels;
             std::sort(wheels.begin(), wheels.end());
-            oss << "\n[[package.wheels]]\n";
-            for (std::size_t i = 0; i < wheels.size(); ++i) {
-                oss << format_wheel_inline(wheels[i]) << "\n";
-                if (i + 1 < wheels.size()) oss << "\n[[package.wheels]]\n";
+            oss << "wheels = [\n";
+            for (const auto& w : wheels) {
+                oss << "    " << format_wheel_inline(w) << ",\n";
             }
+            oss << "]\n";
         }
 
         if (pkg.metadata.has_value()) {

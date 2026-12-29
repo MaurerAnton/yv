@@ -439,7 +439,8 @@ std::variant<SourceDistExtension, std::string> parse_source_dist_extension(std::
             std::in_place_type<std::string>,
             "`.tar.gz`, `.zip`, `.tar.bz2`, `.tar.lz`, `.tar.lzma`, `.tar.xz`, `.tar.zst`, `.tar`, `.tbz`, `.tgz`, `.tlz`, or `.txz`");
     }
-    const std::string& ext = parts.ext;
+    std::string ext = parts.ext;
+    for (char& ch : ext) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
     if (ext == "gz" && stem_ends_with_tar(parts.stem)) return SourceDistExtension::TarGz;
     if (ext == "zip") return SourceDistExtension::Zip;
     if (ext == "tar") return SourceDistExtension::Tar;

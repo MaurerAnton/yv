@@ -13,7 +13,7 @@ std::string encode_index_name(std::string_view raw) {
     out.reserve(raw.size());
     for (char ch : raw) {
         if (ch == '-' || ch == '_' || ch == '.') {
-            out.push_back(ch);
+            out.push_back('-');
         } else if (ch >= 'A' && ch <= 'Z') {
             out.push_back(static_cast<char>(ch - 'A' + 'a'));
         } else if ((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9')) {
