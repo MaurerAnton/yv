@@ -200,8 +200,10 @@ AuditOutcome audit_dependencies(
         osv_opts.use_cache = options.use_cache;
 
         yv::audit::OsvService service = options.custom_transport
-            ? yv::audit::OsvService(cache, osv_opts, options.custom_transport)
-            : yv::audit::OsvService(cache, osv_opts);
+            ? yv::audit::OsvService(yv::cache::Cache::from_path(cache.root()),
+                                    osv_opts,
+                                    options.custom_transport)
+            : yv::audit::OsvService(yv::cache::Cache::from_path(cache.root()), osv_opts);
 
         auto osv_findings = service.query_batch(dependencies, yv::audit::OsvFilter::All);
         raw_findings.insert(raw_findings.end(),
@@ -220,7 +222,7 @@ AuditOutcome audit_dependencies(
         }
         yv::audit::ProjectStatusAudit status_audit(options.status_fetcher);
         auto status_findings = status_audit.query_batch(unique_names);
-        for (const auto& f : status_findings.all()) {
+        for (const auto& f : status_findings.items()) {
             raw_findings.push_back(f);
         }
     }

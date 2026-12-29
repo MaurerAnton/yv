@@ -45,8 +45,8 @@ std::vector<yv::lock::RootRequirement> LockTarget::root_requirements() const {
             if (member.pyproject_toml.dependency_groups.has_value()) {
                 for (const auto& [_, specs] : member.pyproject_toml.dependency_groups->entries) {
                     for (const auto& sp : specs) {
-                        if (sp.is_requirement()) {
-                            rr.dev_dependencies.push_back(sp.value);
+                        if (sp.kind == yv::pypi::DependencyGroupSpecifier::Kind::Requirement) {
+                            rr.dev_dependencies.push_back(sp.requirement_str);
                         }
                     }
                 }
@@ -122,8 +122,8 @@ yv::resolver::Manifest LockTarget::build_manifest(const yv::resolver::Preference
             if (member.pyproject_toml.dependency_groups.has_value()) {
                 for (const auto& [_, specs] : member.pyproject_toml.dependency_groups->entries) {
                     for (const auto& sp : specs) {
-                        if (sp.is_requirement()) {
-                            add_dep_str(sp.value);
+                        if (sp.kind == yv::pypi::DependencyGroupSpecifier::Kind::Requirement) {
+                            add_dep_str(sp.requirement_str);
                         }
                     }
                 }

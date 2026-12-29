@@ -82,7 +82,7 @@ std::vector<yv::audit::Vulnerability> check_malware(
     opts.base_url = service_url;
     opts.offline = offline;
     opts.use_cache = true;
-    yv::audit::OsvService osv(cache, opts);
+    yv::audit::OsvService osv(yv::cache::Cache::from_path(cache.root()), opts);
 
     auto findings = osv.query_batch(deps, yv::audit::OsvFilter::Malware);
     std::vector<yv::audit::Vulnerability> malware;

@@ -38,6 +38,9 @@ inline bool finalize_all_bindings(GlobalScope& scope, std::string& error) {
     if (scope.has_index && !finalize_index_bindings(scope.index, scope.index_bindings, error)) return false;
     if (scope.has_resolver && !finalize_resolver_bindings(scope.resolver, scope.resolver_bindings, error)) return false;
     if (scope.has_installer && !finalize_installer_bindings(scope.installer, scope.installer_bindings, error)) return false;
+    if (scope.has_index) scope.global.index = scope.index;
+    if (scope.has_resolver) scope.global.resolver = scope.resolver;
+    if (scope.has_installer) scope.global.installer = scope.installer;
     return true;
 }
 

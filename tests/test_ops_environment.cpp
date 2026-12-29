@@ -5,7 +5,7 @@
 #include "yv/environment_operations.hpp"
 #include "yv/lock_operations.hpp"
 #include "yv/mock_pypi.hpp"
-#include "yv/unix_util.hpp"
+#include "yv/unix.hpp"
 #include "yv/wheel_builder.hpp"
 
 #include <cassert>

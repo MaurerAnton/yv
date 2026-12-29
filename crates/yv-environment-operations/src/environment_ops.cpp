@@ -66,7 +66,8 @@ PythonEnvironment PythonEnvironment::from_root(const fs::path& venv_root) {
             "No Python executable found inside virtual environment `" + venv_root.string() + "`");
     }
 
-    auto queried = yv::python::Interpreter::query(*py_opt, yv::python::PythonSource::VirtualEnv);
+    auto queried = yv::python::Interpreter::query(
+        *py_opt, yv::python::PythonSource::DiscoveredEnvironment);
     if (auto* err = std::get_if<yv::python::InterpreterError>(&queried)) {
         throw EnvironmentError(
             EnvironmentError::Kind::InterpreterNotFound,

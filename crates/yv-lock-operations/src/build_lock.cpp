@@ -193,11 +193,11 @@ yv::lock::Lock build_lock_from_resolution(
             if (member.pyproject_toml.dependency_groups.has_value()) {
                 for (const auto& [gname, specs] : member.pyproject_toml.dependency_groups->entries) {
                     for (const auto& sp : specs) {
-                        if (sp.is_requirement()) {
-                            auto d = parse_dep_string(sp.value, false);
+                        if (sp.kind == yv::pypi::DependencyGroupSpecifier::Kind::Requirement) {
+                            auto d = parse_dep_string(sp.requirement_str, false);
                             lpkg.dev_dependencies[gname.as_str()].push_back(d);
                             meta.requires_dev[gname.as_str()].push_back(
-                                parse_dep_string(sp.value, true));
+                                parse_dep_string(sp.requirement_str, true));
                         }
                     }
                 }

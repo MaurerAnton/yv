@@ -89,7 +89,7 @@ void populate_build_catalog(
         // Группируем файлы по версиям (wheels и sdist).
         std::map<yv::Version, std::vector<yv::dist::File>> by_version;
         for (const auto& f : files) {
-            auto parsed = yv::filename::DistFilename::parse(f.filename());
+            auto parsed = yv::filename::DistFilename::try_from_filename(f.filename(), pkg_name);
             if (!parsed.has_value()) continue;
             by_version[parsed->version()].push_back(f);
         }
@@ -119,8 +119,8 @@ void populate_build_catalog(
                 if (!f.sha256().empty()) {
                     rel.hashes.push_back("sha256:" + f.sha256());
                 } else {
-                    for (const auto& d : f.hashes().digests()) {
-                        rel.hashes.push_back(d.to_string());
+                    for (const auto& [alg, dig] : f.hashes().items()) {
+                        rel.hashes.push_back(std::string(alg) + ":" + std::string(dig));
                     }
                 }
 
@@ -172,7 +172,7 @@ void populate_build_catalog(
                             auto dep_req = yv::Requirement::parse(dep_str);
                             auto dep_name = yv::PackageName::parse(dep_req.name);
                             yv::resolver::MarkedDependency md;
-                            md.package = yv::resolver::PubGrubPackage::from_package(dep_name);
+                            md.package = yv::resolver::PubGrubPackage::package(dep_name);
                             md.range = dep_req.version_spec.has_value()
                                            ? yv::VersionRanges::from_specifiers(*dep_req.version_spec)
                                            : yv::VersionRanges::full();
@@ -251,7 +251,7 @@ yv::dist::BuildHooks BuildDispatch::make_build_hooks() {
         if (auto* art = std::get_if<yv::build_frontend::BuildArtifact>(&res)) {
             return art->path;
         }
-        return std::get<BuildDispatchError>(res).what();
+        return std::string(std::get<BuildDispatchError>(res).what());
     };
 
     hooks.build_wheel =
@@ -275,7 +275,7 @@ yv::dist::BuildHooks BuildDispatch::make_build_hooks() {
         if (auto* art = std::get_if<yv::build_frontend::BuildArtifact>(&res)) {
             return art->path;
         }
-        return std::get<BuildDispatchError>(res).what();
+        return std::string(std::get<BuildDispatchError>(res).what());
     };
 
     return hooks;
@@ -308,7 +308,7 @@ yv::resolver::ResolutionGraph BuildDispatch::resolve_build_requirements(
     }
 
     for (const auto& req : requirements) {
-        auto id = yv::dist::DistributionId(yv::PackageName::normalize(req.name));
+        auto id = yv::dist::DistributionId(yv::PackageName::normalize(req.name), "", "");
         if (build_stack.contains(id)) {
             throw BuildDispatchError(
                 BuildDispatchError::Kind::CyclicBuildDependency,
@@ -490,7 +490,9 @@ BuildDispatch::build_wheel_artifact(
     if (!build_stack) {
         build_stack = std::make_shared<yv::types::BuildStack>();
     }
-    auto dist_id = yv::dist::DistributionId(source_dir.lexically_normal().string());
+    auto dist_id = yv::dist::DistributionId::for_local_path(
+        yv::dist::PackageId(source_dir.filename().string(), "0.0.0"),
+        source_dir.lexically_normal().string());
     if (!build_stack->push(dist_id)) {
         return BuildDispatchError(
             BuildDispatchError::Kind::CyclicBuildDependency,

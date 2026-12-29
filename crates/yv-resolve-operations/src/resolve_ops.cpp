@@ -22,8 +22,6 @@ ResolveOutcome resolve(
     yv::resolver::ResolutionGraph graph;
     try {
         graph = resolver.resolve(request.manifest);
-    } catch (const yv::resolver::ResolveError& e) {
-        throw ResolveOpError(ResolveOpError::Kind::NoSolution, e.what());
     } catch (const std::exception& e) {
         throw ResolveOpError(ResolveOpError::Kind::NoSolution, e.what());
     }
@@ -91,7 +89,7 @@ std::vector<LatestVersionInfo> resolve_latest(
                     exclude_newer->is_excluded(f.upload_time())) {
                     continue;
                 }
-                auto parsed = yv::filename::DistFilename::parse(f.filename());
+                auto parsed = yv::filename::DistFilename::try_from_filename(f.filename(), pkg);
                 if (!parsed.has_value()) continue;
                 const auto& v = parsed->version();
                 if (v.is_prerelease()) {

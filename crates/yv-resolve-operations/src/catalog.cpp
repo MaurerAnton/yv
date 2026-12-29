@@ -23,16 +23,13 @@ std::optional<std::size_t> wheel_tag_priority(
     if (tags.empty()) return 0;
     for (std::size_t i = 0; i < tags.size(); ++i) {
         const auto& t = tags[i];
-        bool py_ok = std::find(wf.python_tag.begin(), wf.python_tag.end(), t.python) != wf.python_tag.end() ||
-                     std::find(wf.python_tag.begin(), wf.python_tag.end(), "py3") != wf.python_tag.end() ||
-                     std::find(wf.python_tag.begin(), wf.python_tag.end(), "py2.py3") != wf.python_tag.end();
-        bool abi_ok = std::find(wf.abi_tag.begin(), wf.abi_tag.end(), t.abi) != wf.abi_tag.end() ||
-                      std::find(wf.abi_tag.begin(), wf.abi_tag.end(), "none") != wf.abi_tag.end() ||
-                      std::find(wf.abi_tag.begin(), wf.abi_tag.end(), "abi3") != wf.abi_tag.end();
-        bool plat_ok = std::find(wf.platform_tag.begin(), wf.platform_tag.end(), t.platform) != wf.platform_tag.end() ||
-                       std::find(wf.platform_tag.begin(), wf.platform_tag.end(), "any") != wf.platform_tag.end();
-        if (py_ok && abi_ok && plat_ok) {
-            return i;
+        for (const auto& pt : wf.platform_tags) {
+            if (pt == t) return i;
+        }
+    }
+    for (const auto& pt : wf.platform_tags) {
+        if (pt.kind == yv::tags::PlatformTagKind::Any) {
+            return tags.size();
         }
     }
     return std::nullopt;
@@ -66,7 +63,7 @@ void add_local_package_to_catalog(
                 auto req = yv::Requirement::parse(dep_str);
                 auto dep_name = yv::PackageName::parse(req.name);
                 yv::resolver::MarkedDependency md;
-                md.package = yv::resolver::PubGrubPackage::from_package(dep_name);
+                md.package = yv::resolver::PubGrubPackage::package(dep_name);
                 md.range = req.version_spec.has_value()
                                ? yv::VersionRanges::from_specifiers(*req.version_spec)
                                : yv::VersionRanges::full();
@@ -152,7 +149,7 @@ PopulatedCatalog populate_catalog(
                     continue;
                 }
             }
-            auto parsed = yv::filename::DistFilename::parse(f.filename());
+            auto parsed = yv::filename::DistFilename::try_from_filename(f.filename(), pkg_name);
             if (!parsed.has_value()) continue;
             by_version[parsed->version()].push_back(f);
         }
@@ -204,8 +201,8 @@ PopulatedCatalog populate_catalog(
                         rel.hashes.push_back(std::move(h));
                     }
                 } else {
-                    for (const auto& d : f.hashes().digests()) {
-                        std::string h = d.to_string();
+                    for (const auto& [alg, dig] : f.hashes().items()) {
+                        std::string h = std::string(alg) + ":" + std::string(dig);
                         if (std::find(rel.hashes.begin(), rel.hashes.end(), h) == rel.hashes.end()) {
                             rel.hashes.push_back(std::move(h));
                         }
@@ -303,7 +300,7 @@ PopulatedCatalog populate_catalog(
                             if (request.manifest.is_excluded(dep_name)) continue;
 
                             yv::resolver::MarkedDependency md;
-                            md.package = yv::resolver::PubGrubPackage::from_package(dep_name);
+                            md.package = yv::resolver::PubGrubPackage::package(dep_name);
                             md.range = dep_req.version_spec.has_value()
                                            ? yv::VersionRanges::from_specifiers(*dep_req.version_spec)
                                            : yv::VersionRanges::full();
