@@ -233,6 +233,62 @@ void test_extras_and_universal_forks() {
     std::cout << "  PASS: extras_and_universal_forks\n";
 }
 
+/// Проверка разрешения зависимостей без спецификатора версий (VersionRanges::full())
+/// и корректности алгебры Term::any() / Negative(full) в пространстве V ∪ {⊥}.
+void test_bare_requirements_and_term_algebra() {
+    // 1. Прямая проверка алгебры термов с ⊥
+    Term any_t = Term::any();
+    Term pos_full = Term::positive_range(VersionRanges::full());
+    Term neg_full = Term::negative_range(VersionRanges::full());
+    assert(any_t.is_negative());
+    assert(!any_t.is_empty());
+    assert(!neg_full.is_empty());
+    assert(Term::empty().is_empty());
+    assert(any_t.relation(neg_full) == SetRelation::Inconclusive);
+    assert(pos_full.relation(neg_full) == SetRelation::Contradicted);
+    assert(neg_full.relation(neg_full) == SetRelation::Satisfied);
+    assert(neg_full.relation(pos_full) == SetRelation::Contradicted);
+    assert(any_t.intersection(pos_full) == pos_full);
+    assert(pos_full != any_t);
+
+    // 2. Разрешение bare-зависимостей (прямой и транзитивной) без спецификаторов
+    PackageCatalog cat;
+    cat.add_release(PackageName("greeter-tool"), {Version::parse("1.0.0"), {make_dep("helper")}});
+    cat.add_release(PackageName("greeter-tool"), {Version::parse("2.3.0"), {make_dep("helper")}});
+    cat.add_release(PackageName("helper"), {Version::parse("0.9.0"), {}});
+
+    {
+        Manifest m;
+        m.requirements.push_back(make_req("greeter-tool"));
+        ResolverOptions opts;
+        opts.universal = false;
+        auto g = Resolver(cat, opts).resolve(m);
+        assert(g.size() == 2);
+        assert(g.find_node(PubGrubPackage::package(PackageName("greeter-tool")))->version ==
+               Version::parse("2.3.0"));
+        assert(g.find_node(PubGrubPackage::package(PackageName("helper")))->version ==
+               Version::parse("0.9.0"));
+    }
+
+    // 3. Отсутствующая bare-зависимость должна приводить к PubGrubError, а не к пустому графу
+    {
+        Manifest m;
+        m.requirements.push_back(make_req("nonexistent-tool"));
+        ResolverOptions opts;
+        opts.universal = false;
+        bool threw = false;
+        try {
+            (void)Resolver(cat, opts).resolve(m);
+        } catch (const PubGrubError& err) {
+            threw = true;
+            assert(err.derivation != nullptr);
+        }
+        assert(threw);
+    }
+
+    std::cout << "  PASS: bare_requirements_and_term_algebra\n";
+}
+
 } // namespace
 
 int main() {
@@ -242,6 +298,7 @@ int main() {
     test_unsatisfiable_conflict_explanation();
     test_strategies_and_modifiers();
     test_extras_and_universal_forks();
+    test_bare_requirements_and_term_algebra();
     std::cout << "=== ALL RESOLVER TESTS PASSED ===\n";
     return 0;
 }

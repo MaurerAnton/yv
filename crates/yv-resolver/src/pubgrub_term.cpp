@@ -37,15 +37,29 @@ Term Term::union_with(const Term& other) const {
 }
 
 SetRelation Term::relation(const Term& other) const {
-    const yv::VersionRanges self_set = as_ranges();
-    const yv::VersionRanges other_set = other.as_ranges();
-
-    if (self_set.is_subset(other_set)) {
-        return SetRelation::Satisfied;
+    // Полная 4-случайная алгебра PubGrub в пространстве V ∪ {⊥} (где ⊥ ∈ Negative(r)):
+    if (positive && other.positive) {
+        if (ranges.is_subset(other.ranges)) return SetRelation::Satisfied;
+        if (ranges.is_disjoint(other.ranges)) return SetRelation::Contradicted;
+        return SetRelation::Inconclusive;
     }
-    if (self_set.is_disjoint(other_set)) {
-        return SetRelation::Contradicted;
+    if (positive && !other.positive) {
+        // Pos(A) ⊆ (V \ B) ∪ {⊥}  <=>  A ∩ B = ∅
+        // Pos(A) ∩ ((V \ B) ∪ {⊥}) = ∅  <=>  A ⊆ B
+        if (ranges.is_disjoint(other.ranges)) return SetRelation::Satisfied;
+        if (ranges.is_subset(other.ranges)) return SetRelation::Contradicted;
+        return SetRelation::Inconclusive;
     }
+    if (!positive && other.positive) {
+        // ⊥ ∈ Neg(A), но ⊥ ∉ Pos(B) => никогда не Satisfied
+        // ((V \ A) ∪ {⊥}) ∩ B = ∅  <=>  B ⊆ A
+        if (other.ranges.is_subset(ranges)) return SetRelation::Contradicted;
+        return SetRelation::Inconclusive;
+    }
+    // !positive && !other.positive:
+    // ⊥ ∈ Neg(A) ∩ Neg(B) => никогда не Contradicted
+    // (V \ A) ⊆ (V \ B)  <=>  B ⊆ A
+    if (other.ranges.is_subset(ranges)) return SetRelation::Satisfied;
     return SetRelation::Inconclusive;
 }
 
@@ -55,7 +69,7 @@ std::string Term::to_string() const {
         if (ranges.is_empty()) return "<empty>";
         return ranges.to_string();
     }
-    if (ranges.is_full()) return "<empty>";
+    if (ranges.is_full()) return "not (*)";
     if (ranges.is_empty()) return "*";
     return "not (" + ranges.to_string() + ")";
 }

@@ -18,14 +18,16 @@ enum class SetRelation : std::uint8_t {
 
 /// Терм PubGrub: ограничение на версии пакета (Positive или Negative)
 ///
-/// Математически представляет подмножество допустимых версий:
-/// - Positive(r) -> множество r
-/// - Negative(r) -> дополнение ~r
+/// Математически представляет подмножество вселенной V ∪ {⊥}, где ⊥ — пакет не выбран:
+/// - Positive(r) -> множество r (⊥ ∉ Positive(r): пакет обязан быть выбран)
+/// - Negative(r) -> множество (V \ r) ∪ {⊥} (⊥ ∈ Negative(r): пакет не выбран или версия ∉ r)
+///   - Negative(∅) = V ∪ {⊥} = Term::any() (ограничений нет)
+///   - Negative(V) = {⊥} (пакет запрещён / не выбран, множество НЕ пусто)
 struct Term {
     yv::VersionRanges ranges;
-    bool positive{true};
+    bool positive{false};
 
-    Term() : ranges(yv::VersionRanges::full()), positive(true) {}
+    Term() : ranges(yv::VersionRanges::empty()), positive(false) {}
 
     static Term positive_range(yv::VersionRanges r) {
         Term t;
@@ -41,19 +43,19 @@ struct Term {
         return t;
     }
 
-    static Term any() { return positive_range(yv::VersionRanges::full()); }
+    static Term any() { return negative_range(yv::VersionRanges::empty()); }
     static Term empty() { return positive_range(yv::VersionRanges::empty()); }
 
     bool is_positive() const noexcept { return positive; }
     bool is_negative() const noexcept { return !positive; }
 
-    /// Возвращает эквивалентное представление в виде подмножества версий
+    /// Возвращает эквивалентное представление в виде подмножества версий V (без ⊥)
     yv::VersionRanges as_ranges() const {
         return positive ? ranges : ranges.complement();
     }
 
-    /// Проверка пустоты множества допустимых версий
-    bool is_empty() const { return as_ranges().is_empty(); }
+    /// Проверка пустоты терма в V ∪ {⊥}: Negative(r) всегда содержит ⊥ и никогда не пуст
+    bool is_empty() const { return positive && ranges.is_empty(); }
 
     /// Проверка, содержит ли терм конкретную версию
     bool contains(const yv::Version& v) const {

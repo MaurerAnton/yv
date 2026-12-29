@@ -100,7 +100,7 @@ std::optional<std::size_t> PubGrubSolver::unit_propagation(const PubGrubPackage&
                 if (after.is_empty()) {
                     return idx;
                 }
-                if (after.as_ranges() != before.as_ranges()) {
+                if (after != before) {
                     Assignment a;
                     a.kind = Assignment::Kind::Derivation;
                     a.package = almost_pkg;
