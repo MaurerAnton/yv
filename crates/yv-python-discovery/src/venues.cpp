@@ -29,7 +29,7 @@ std::optional<Interpreter> ProbeCache::probe(
             auto out = it->second;
             if (out.has_value()) {
                 out->source = source;
-                out->executable = executable;
+                out->sys_executable = executable;
             }
             return out;
         }
