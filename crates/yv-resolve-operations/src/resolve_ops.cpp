@@ -92,7 +92,7 @@ std::vector<LatestVersionInfo> resolve_latest(
                 auto parsed = yv::filename::DistFilename::try_from_filename(f.filename(), pkg);
                 if (!parsed.has_value()) continue;
                 const auto& v = parsed->version();
-                if (v.is_prerelease()) {
+                if (v.any_prerelease()) {
                     pre_versions.insert(v);
                 } else {
                     stable_versions.insert(v);

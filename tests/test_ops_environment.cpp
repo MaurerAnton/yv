@@ -81,8 +81,9 @@ static void test_project_script_and_sync_environments() {
 
     // 3. Реально запускаем python из `.venv` и импортируем установленный `hello_mod`!
     auto run = yv::unix_util::run_subprocess(
-        penv.interpreter.sys_executable.string(),
-        {"-c", "import hello_mod; print(hello_mod.greet())"});
+        {penv.interpreter.sys_executable.string(),
+         "-c",
+         "import hello_mod; print(hello_mod.greet())"});
     assert(run.ok());
     assert(run.stdout_str.find("hello-from-yv") != std::string::npos);
 

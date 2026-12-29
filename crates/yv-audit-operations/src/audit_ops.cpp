@@ -200,10 +200,10 @@ AuditOutcome audit_dependencies(
         osv_opts.use_cache = options.use_cache;
 
         yv::audit::OsvService service = options.custom_transport
-            ? yv::audit::OsvService(yv::cache::Cache::from_path(cache.root()),
+            ? yv::audit::OsvService(yv::cache::Cache(cache.root()),
                                     osv_opts,
                                     options.custom_transport)
-            : yv::audit::OsvService(yv::cache::Cache::from_path(cache.root()), osv_opts);
+            : yv::audit::OsvService(yv::cache::Cache(cache.root()), osv_opts);
 
         auto osv_findings = service.query_batch(dependencies, yv::audit::OsvFilter::All);
         raw_findings.insert(raw_findings.end(),
