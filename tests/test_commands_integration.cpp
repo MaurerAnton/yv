@@ -98,6 +98,9 @@ static void test_project_workspace_build_publish_flow() {
         aargs.packages = {"tiny-dep>=1.0"};
         std::ostringstream out, err;
         auto st = yv::project_cmd::project_add(aargs, global, proj_dir, printer, out, err);
+        if (!st.is_success()) {
+            std::cerr << "project_add failed: " << err.str() << "\n";
+        }
         assert(st.is_success());
         assert(fs::exists(proj_dir / "uv.lock"));
         assert(fs::exists(proj_dir / ".venv" / "pyvenv.cfg"));

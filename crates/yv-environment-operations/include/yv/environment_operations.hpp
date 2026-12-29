@@ -134,6 +134,7 @@ struct InstallTargetSpec {
 /// Опции синхронизации окружения из `uv.lock`.
 struct SyncOptions {
     InstallTargetSpec target;
+    std::optional<std::filesystem::path> install_root;
     yv::install_ops::Modifications modifications{yv::install_ops::Modifications::Exact};
     yv::configuration::Reinstall reinstall{yv::configuration::Reinstall::none()};
     yv::configuration::BuildOptions build_options;

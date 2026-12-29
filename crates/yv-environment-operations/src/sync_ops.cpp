@@ -110,7 +110,8 @@ yv::install_ops::InstallOutcome sync_environment(
         env.interpreter.markers(),
         active_extras,
         active_groups,
-        options.target.root_packages);
+        options.target.root_packages,
+        options.install_root.value_or(std::filesystem::path{}));
 
     // 2. Применяем фильтры `--no-install-project`, `--no-install-workspace`, `--no-install-package`.
     yv::dist::Resolution filtered_res;

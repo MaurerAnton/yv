@@ -212,6 +212,7 @@ yv::command_support::ExitStatus project_sync(
         }
 
         yv::env_ops::SyncOptions sopts;
+        sopts.install_root = target.root_dir;
         sopts.target.extras = args.extra;
         sopts.target.all_extras = args.all_extras;
         sopts.target.groups = args.group;

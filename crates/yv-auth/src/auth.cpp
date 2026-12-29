@@ -442,8 +442,8 @@ bool Realm::is_subdomain_of(const Realm& other) const {
 
 RealmRef RealmRef::from_url(const DisplaySafeUrl& url) {
     RealmRef ref;
-    ref.scheme = url.scheme();
-    if (url.has_host()) ref.host = url.host();
+    ref.scheme = url.scheme_view();
+    ref.host = url.host_view();
     ref.port = url.port();
     return ref;
 }

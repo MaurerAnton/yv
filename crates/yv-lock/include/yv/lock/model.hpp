@@ -10,6 +10,7 @@
 #include <compare>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <map>
 #include <optional>
 #include <string>
@@ -281,7 +282,8 @@ struct Lock {
     yv::dist::Resolution to_resolution(const yv::MarkerEnvironment& env,
                                        const std::vector<std::string>& extras = {},
                                        const std::vector<std::string>& groups = {},
-                                       const std::vector<std::string>& root_packages = {}) const;
+                                       const std::vector<std::string>& root_packages = {},
+                                       const std::filesystem::path& install_root = {}) const;
 
     // ── Проверка актуальности lock-файла (--locked / --check) ─────────────
     bool satisfies(const std::vector<RootRequirement>& root_packages,

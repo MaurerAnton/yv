@@ -97,7 +97,18 @@ std::optional<yv::dist::Dist> build_direct_url_wheel(const Wheel& w) {
     return Dist(std::move(bd));
 }
 
-std::optional<yv::dist::Dist> build_dist_for_package(const Package& pkg) {
+std::string resolve_local_install_path(const std::string& raw,
+                                       const std::filesystem::path& install_root) {
+    if (install_root.empty() || raw.empty()) return raw;
+    std::filesystem::path p(raw);
+    if (p.is_relative()) {
+        return (install_root / p).lexically_normal().string();
+    }
+    return raw;
+}
+
+std::optional<yv::dist::Dist> build_dist_for_package(const Package& pkg,
+                                                     const std::filesystem::path& install_root) {
     using namespace yv::dist;
     if (pkg.source.kind == Source::Kind::Registry) {
         IndexUrl idx = IndexUrl::parse(
@@ -138,10 +149,10 @@ std::optional<yv::dist::Dist> build_dist_for_package(const Package& pkg) {
         pkg.source.kind == Source::Kind::Directory) {
         DirectorySourceDist dsd;
         dsd.name = pkg.name;
-        dsd.install_path = pkg.source.value;
+        dsd.install_path = resolve_local_install_path(pkg.source.value, install_root);
         dsd.editable = (pkg.source.kind == Source::Kind::Editable);
         dsd.is_virtual = (pkg.source.kind == Source::Kind::Virtual);
-        dsd.url = "file://" + pkg.source.value;
+        dsd.url = "file://" + dsd.install_path;
         dsd.subdirectory = pkg.source.subdirectory;
         if (auto v = yv::Version::try_parse(pkg.version)) dsd.version = *v;
         SourceDist sd;
@@ -171,8 +182,8 @@ std::optional<yv::dist::Dist> build_dist_for_package(const Package& pkg) {
         PathSourceDist psd;
         psd.name = pkg.name;
         psd.version = pkg.version;
-        psd.install_path = pkg.source.value;
-        psd.url = "file://" + pkg.source.value;
+        psd.install_path = resolve_local_install_path(pkg.source.value, install_root);
+        psd.url = "file://" + psd.install_path;
         if (pkg.sdist.has_value()) {
             std::string fname = pkg.sdist->filename();
             psd.ext = parse_source_dist_extension(fname).value_or(SourceDistExtension::TarGz);
@@ -232,7 +243,8 @@ std::vector<const Package*> Lock::packages_by_name(std::string_view name) const 
 yv::dist::Resolution Lock::to_resolution(const yv::MarkerEnvironment& env,
                                          const std::vector<std::string>& extras,
                                          const std::vector<std::string>& groups,
-                                         const std::vector<std::string>& root_packages) const {
+                                         const std::vector<std::string>& root_packages,
+                                         const std::filesystem::path& install_root) const {
     yv::dist::Resolution resolution;
 
     // Индекс всех пакетов по нормализованному имени
@@ -276,6 +288,18 @@ yv::dist::Resolution Lock::to_resolution(const yv::MarkerEnvironment& env,
                 for (const auto& e : extras) wi.active_extras.insert(norm_name(e));
                 for (const auto& g : groups) wi.active_groups.insert(norm_name(g));
                 queue.push_back(std::move(wi));
+            }
+        }
+        // Если локальных корневых пакетов нет (например, lock-файл PEP 723 скрипта),
+        // включаем все пакеты, удовлетворяющие маркерам окружения.
+        if (queue.empty()) {
+            for (std::size_t i = 0; i < packages.size(); ++i) {
+                if (package_matches_env(packages[i], env, extras, groups)) {
+                    WorkItem wi{i, {}, {}};
+                    for (const auto& e : extras) wi.active_extras.insert(norm_name(e));
+                    for (const auto& g : groups) wi.active_groups.insert(norm_name(g));
+                    queue.push_back(std::move(wi));
+                }
             }
         }
     }
@@ -322,7 +346,7 @@ yv::dist::Resolution Lock::to_resolution(const yv::MarkerEnvironment& env,
 
         // Добавляем пакет в Resolution один раз
         if (visited_pkgs.insert(item.pkg_idx).second) {
-            auto dist_opt = build_dist_for_package(pkg);
+            auto dist_opt = build_dist_for_package(pkg, install_root);
             yv::dist::PackageId pid = make_package_id(pkg);
             if (dist_opt.has_value()) {
                 resolution.add_distribution(pid, std::move(*dist_opt));

@@ -87,11 +87,22 @@ public:
     /// Get the scheme (without trailing colon, lowercased).
     std::string scheme() const;
 
+    /// Получить невладеющий срез схемы (без аллокаций, валиден пока жив DisplaySafeUrl).
+    std::string_view scheme_view() const noexcept { return parts_.scheme; }
+
     /// Get the authority (userinfo@host:port), including credentials and port.
     std::string authority() const;
 
     /// Get the host string (empty if none).
     std::string host() const;
+
+    /// Получить невладеющий срез хоста (валиден пока жив DisplaySafeUrl).
+    std::optional<std::string_view> host_view() const noexcept {
+        if (parts_.host.has_value() && !parts_.host->empty()) {
+            return std::string_view(*parts_.host);
+        }
+        return std::nullopt;
+    }
 
     /// Get the host as an optional string (nullopt for file URLs with empty host or opaque URLs).
     std::optional<std::string> host_str() const;
