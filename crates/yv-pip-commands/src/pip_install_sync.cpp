@@ -139,12 +139,7 @@ void apply_resolver_files(const yv::cli::ResolverArgs& r,
 
 /// Преобразовать `ResolutionGraph` в `yv::dist::Resolution`.
 yv::dist::Resolution resolution_from_graph(const yv::resolver::ResolutionGraph& graph) {
-    yv::dist::Resolution res;
-    for (const auto& node : graph.nodes()) {
-        if (!node.package.is_package() || !node.dist.has_value()) continue;
-        res.add_dist(node.dist->dist());
-    }
-    return res;
+    return graph.to_dist_resolution();
 }
 
 /// Отформатировать `ResolutionGraph` в формат `requirements.txt` (с заголовком, хешами и `# via`).
@@ -193,14 +188,14 @@ std::string format_compiled_requirements(
         }
     }
     for (const auto& edge : outcome.graph.edges()) {
-        if (!edge.to_package.is_package()) continue;
-        const std::string to_key =
-            edge.to_package.as_package().name.normalized() + "==" + edge.to_version.to_string();
-        if (auto it = rows.find(to_key); it != rows.end()) {
-            if (edge.from_package.is_root()) {
-                it->second.via.insert("-r");
-            } else if (edge.from_package.is_package()) {
-                it->second.via.insert(edge.from_package.as_package().name.normalized());
+        if (!edge.to.is_package()) continue;
+        const std::string to_name = edge.to.as_package().name.normalized();
+        for (auto& [k, row] : rows) {
+            if (row.name != to_name) continue;
+            if (edge.from.is_root()) {
+                row.via.insert("-r");
+            } else if (edge.from.is_package()) {
+                row.via.insert(edge.from.as_package().name.normalized());
             }
         }
     }
@@ -247,15 +242,13 @@ yv::command_support::ExitStatus pip_compile(
         auto env = detail::discover_pip_environment(std::nullopt, /*allow_system=*/true, work_dir);
         auto cache = yv::cache::Cache::from_settings(global.no_cache, global.cache_dir);
 
-        yv::client::RegistryClientBuilder cb;
-        cb.offline(global.offline);
-        auto client = cb.build();
-
         const auto index_locations = detail::build_index_locations(global.index);
         const auto build_opts = detail::build_options_from_cli(global.resolver);
+        yv::client::RegistryClient client(
+            yv::client::BaseClient{}, yv::cache::Cache(cache.root()), index_locations);
 
         yv::dispatch::BuildDispatchConfig dcfg;
-        dcfg.client = client.get();
+        dcfg.client = &client;
         dcfg.cache = &cache;
         dcfg.interpreter = env.interpreter;
         dcfg.python_executable = env.interpreter.sys_executable;
@@ -280,7 +273,7 @@ yv::command_support::ExitStatus pip_compile(
         rreq.resolver_options.marker_env = env.interpreter.markers();
         if (global.resolver.exclude_newer.has_value() && !global.resolver.exclude_newer->empty()) {
             rreq.resolver_options.exclude_newer =
-                yv::dist::ExcludeNewer::parse(*global.resolver.exclude_newer);
+                yv::dist::ExcludeNewer::parse_rfc3339(*global.resolver.exclude_newer);
         }
 
         for (const auto& s : args.src) {
@@ -337,15 +330,13 @@ yv::command_support::ExitStatus pip_sync(
         auto env = detail::discover_pip_environment(std::nullopt, /*allow_system=*/false, work_dir);
         auto cache = yv::cache::Cache::from_settings(global.no_cache, global.cache_dir);
 
-        yv::client::RegistryClientBuilder cb;
-        cb.offline(global.offline);
-        auto client = cb.build();
-
         const auto index_locations = detail::build_index_locations(global.index);
         const auto build_opts = detail::build_options_from_cli(global.resolver);
+        yv::client::RegistryClient client(
+            yv::client::BaseClient{}, yv::cache::Cache(cache.root()), index_locations);
 
         yv::dispatch::BuildDispatchConfig dcfg;
-        dcfg.client = client.get();
+        dcfg.client = &client;
         dcfg.cache = &cache;
         dcfg.interpreter = env.interpreter;
         dcfg.python_executable = env.interpreter.sys_executable;
@@ -434,15 +425,13 @@ yv::command_support::ExitStatus pip_install(
         auto env = detail::discover_pip_environment(py_opt, args.system, work_dir);
         auto cache = yv::cache::Cache::from_settings(global.no_cache, global.cache_dir);
 
-        yv::client::RegistryClientBuilder cb;
-        cb.offline(global.offline);
-        auto client = cb.build();
-
         const auto index_locations = detail::build_index_locations(global.index);
         const auto build_opts = detail::build_options_from_cli(global.resolver);
+        yv::client::RegistryClient client(
+            yv::client::BaseClient{}, yv::cache::Cache(cache.root()), index_locations);
 
         yv::dispatch::BuildDispatchConfig dcfg;
-        dcfg.client = client.get();
+        dcfg.client = &client;
         dcfg.cache = &cache;
         dcfg.interpreter = env.interpreter;
         dcfg.python_executable = env.interpreter.sys_executable;
@@ -503,7 +492,7 @@ yv::command_support::ExitStatus pip_install(
         rreq.resolver_options.marker_env = env.interpreter.markers();
         if (global.resolver.exclude_newer.has_value() && !global.resolver.exclude_newer->empty()) {
             rreq.resolver_options.exclude_newer =
-                yv::dist::ExcludeNewer::parse(*global.resolver.exclude_newer);
+                yv::dist::ExcludeNewer::parse_rfc3339(*global.resolver.exclude_newer);
         }
 
         for (const auto& s : remote_specs) {

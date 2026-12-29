@@ -34,30 +34,31 @@ namespace {
 
 /// Построить `IndexLocations` из `GlobalArgs::index`.
 yv::dist::IndexLocations build_index_locations(const yv::cli::IndexArgs& idx_args) {
-    std::vector<yv::dist::Index> indexes;
+    std::optional<yv::dist::Index> default_idx;
+    std::vector<yv::dist::Index> extra_indexes;
     if (!idx_args.no_index) {
         if (idx_args.index_url.has_value() && !idx_args.index_url->empty()) {
-            indexes.emplace_back(yv::dist::IndexUrl::parse(*idx_args.index_url), false, true, false);
+            default_idx = yv::dist::Index(yv::dist::IndexUrl::parse(*idx_args.index_url), false, true, false);
         } else if (idx_args.default_index.has_value() && !idx_args.default_index->empty()) {
-            indexes.emplace_back(yv::dist::IndexUrl::parse(*idx_args.default_index), false, true, false);
+            default_idx = yv::dist::Index(yv::dist::IndexUrl::parse(*idx_args.default_index), false, true, false);
         } else if (idx_args.index.has_value() && !idx_args.index->empty()) {
-            indexes.emplace_back(yv::dist::IndexUrl::parse(*idx_args.index), false, true, false);
+            default_idx = yv::dist::Index(yv::dist::IndexUrl::parse(*idx_args.index), false, true, false);
         } else {
-            indexes.emplace_back(yv::dist::IndexUrl::pypi(), false, true, false);
+            default_idx = yv::dist::Index(yv::dist::IndexUrl::pypi(), false, true, false);
         }
         for (const auto& extra : idx_args.extra_index_url) {
             if (!extra.empty()) {
-                indexes.emplace_back(yv::dist::IndexUrl::parse(extra), false, false, false);
+                extra_indexes.emplace_back(yv::dist::IndexUrl::parse(extra), false, false, false);
             }
         }
     }
-    std::vector<yv::dist::Index> flat;
+    std::vector<yv::dist::IndexUrl> flat;
     for (const auto& fl : idx_args.find_links) {
         if (!fl.empty()) {
-            flat.emplace_back(yv::dist::IndexUrl::parse(fl), false, false, false);
+            flat.push_back(yv::dist::IndexUrl::parse(fl));
         }
     }
-    return yv::dist::IndexLocations(std::move(indexes), std::move(flat), idx_args.no_index);
+    return yv::dist::IndexLocations(std::move(default_idx), std::move(extra_indexes), std::move(flat), idx_args.no_index);
 }
 
 /// Выбрать базовый интерпретатор Python с учётом `--python`.
@@ -149,12 +150,7 @@ std::vector<yv::tool::ToolEntrypoint> collect_tool_entrypoints(
 
 /// Преобразовать `ResolutionGraph` в `yv::dist::Resolution` для `yv::install_ops::install`.
 yv::dist::Resolution resolution_from_graph(const yv::resolver::ResolutionGraph& graph) {
-    yv::dist::Resolution res;
-    for (const auto& node : graph.nodes()) {
-        if (!node.package.is_package() || !node.dist.has_value()) continue;
-        res.add_dist(node.dist->dist());
-    }
-    return res;
+    return graph.to_dist_resolution();
 }
 
 /// Добавить требования из `-r`/`--with-requirements` файлов.
@@ -203,14 +199,12 @@ void resolve_and_install_into_env(
     bool reinstall,
     const yv::command_support::Printer& printer,
     std::ostream& err) {
-    yv::client::RegistryClientBuilder cb;
-    cb.offline(global.offline);
-    auto client = cb.build();
-
     const auto index_locations = build_index_locations(global.index);
+    yv::client::RegistryClient client(
+        yv::client::BaseClient{}, yv::cache::Cache(cache.root()), index_locations);
 
     yv::dispatch::BuildDispatchConfig dcfg;
-    dcfg.client = client.get();
+    dcfg.client = &client;
     dcfg.cache = &cache;
     dcfg.interpreter = env.interpreter;
     dcfg.python_executable = env.interpreter.sys_executable;

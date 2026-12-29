@@ -47,7 +47,7 @@ static void test_project_workspace_build_publish_flow() {
 
     yv::cli::GlobalArgs global;
     global.cache_dir = cache_dir;
-    global.index.index_url = server.simple_url();
+    global.index.index_url = server.url() + "/simple/";
     yv::command_support::Printer printer(yv::command_support::PrinterMode::Default);
 
     // 1. yv init --lib --vcs none
@@ -153,13 +153,13 @@ static void test_project_workspace_build_publish_flow() {
 
         yv::cli::PublishArgs pargs;
         pargs.files = {proj_dir / "dist"};
-        pargs.publish_url = server.upload_url();
+        pargs.publish_url = server.url() + "/legacy/";
         pargs.token = "test-token-123";
         out.str("");
         err.str("");
         st = yv::publish_cmd::publish(pargs, global, proj_dir, printer, out, err);
         assert(st.is_success());
-        assert(server.uploaded_files().size() == 2);
+        assert(server.uploads().size() == 2);
     }
 
     // 8. yv pip list --format json, pip show, pip freeze, pip check, pip uninstall

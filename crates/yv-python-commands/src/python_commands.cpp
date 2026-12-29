@@ -69,10 +69,10 @@ fs::path effective_dir(const yv::cli::GlobalArgs& global, const fs::path& cwd) {
 /// Форматировать ключ интерпретатора (например, `cpython-3.12.3-linux-x86_64-gnu`).
 std::string format_interpreter_key(const yv::python::Interpreter& interp) {
     std::string impl = interp.implementation_name.empty() ? "cpython" : interp.implementation_name;
-    std::string ver = interp.python_version_string();
+    std::string ver = interp.python_full_version.empty() ? interp.python_version : interp.python_full_version;
     std::string os = interp.os_name.empty() ? "linux" : interp.os_name;
     if (os == "posix") os = "linux";
-    std::string arch = interp.arch.empty() ? "x86_64" : interp.arch;
+    std::string arch = interp.platform_machine.empty() ? "x86_64" : interp.platform_machine;
     return impl + "-" + ver + "-" + os + "-" + arch;
 }
 
@@ -120,10 +120,10 @@ yv::command_support::ExitStatus python_list(
                 if (!seen_paths.insert(p).second) continue;
                 Row r;
                 r.key = format_interpreter_key(interp);
-                r.version = interp.python_version_string();
+                r.version = interp.python_full_version.empty() ? interp.python_version : interp.python_full_version;
                 r.implementation = interp.implementation_name.empty() ? "cpython" : interp.implementation_name;
                 r.os = interp.os_name;
-                r.arch = interp.arch;
+                r.arch = interp.platform_machine;
                 r.path = p;
                 r.managed = yv::python::source_is_managed(interp.source);
                 rows.push_back(std::move(r));

@@ -30,9 +30,9 @@ yv::dist::ConfigSettings parse_config_settings(const std::vector<std::string>& r
     for (const auto& entry : raw) {
         const auto eq = entry.find('=');
         if (eq == std::string::npos) {
-            cs.add(entry, "");
+            cs.insert(entry, "");
         } else {
-            cs.add(entry.substr(0, eq), entry.substr(eq + 1));
+            cs.insert(entry.substr(0, eq), entry.substr(eq + 1));
         }
     }
     return cs;
@@ -40,30 +40,31 @@ yv::dist::ConfigSettings parse_config_settings(const std::vector<std::string>& r
 
 /// Построить `IndexLocations` из глобальных опций CLI.
 yv::dist::IndexLocations build_index_locations(const yv::cli::IndexArgs& idx_args) {
-    std::vector<yv::dist::Index> indexes;
+    std::optional<yv::dist::Index> default_idx;
+    std::vector<yv::dist::Index> extra_indexes;
     if (!idx_args.no_index) {
         if (idx_args.index_url.has_value() && !idx_args.index_url->empty()) {
-            indexes.emplace_back(yv::dist::IndexUrl::parse(*idx_args.index_url), false, true, false);
+            default_idx = yv::dist::Index(yv::dist::IndexUrl::parse(*idx_args.index_url), false, true, false);
         } else if (idx_args.default_index.has_value() && !idx_args.default_index->empty()) {
-            indexes.emplace_back(yv::dist::IndexUrl::parse(*idx_args.default_index), false, true, false);
+            default_idx = yv::dist::Index(yv::dist::IndexUrl::parse(*idx_args.default_index), false, true, false);
         } else if (idx_args.index.has_value() && !idx_args.index->empty()) {
-            indexes.emplace_back(yv::dist::IndexUrl::parse(*idx_args.index), false, true, false);
+            default_idx = yv::dist::Index(yv::dist::IndexUrl::parse(*idx_args.index), false, true, false);
         } else {
-            indexes.emplace_back(yv::dist::IndexUrl::pypi(), false, true, false);
+            default_idx = yv::dist::Index(yv::dist::IndexUrl::pypi(), false, true, false);
         }
         for (const auto& extra : idx_args.extra_index_url) {
             if (!extra.empty()) {
-                indexes.emplace_back(yv::dist::IndexUrl::parse(extra), false, false, false);
+                extra_indexes.emplace_back(yv::dist::IndexUrl::parse(extra), false, false, false);
             }
         }
     }
-    std::vector<yv::dist::Index> flat;
+    std::vector<yv::dist::IndexUrl> flat;
     for (const auto& fl : idx_args.find_links) {
         if (!fl.empty()) {
-            flat.emplace_back(yv::dist::IndexUrl::parse(fl), false, false, false);
+            flat.push_back(yv::dist::IndexUrl::parse(fl));
         }
     }
-    return yv::dist::IndexLocations(std::move(indexes), std::move(flat), idx_args.no_index);
+    return yv::dist::IndexLocations(std::move(default_idx), std::move(extra_indexes), std::move(flat), idx_args.no_index);
 }
 
 /// Выбрать интерпретатор Python с учётом `--python`.
@@ -166,19 +167,18 @@ yv::command_support::ExitStatus build(
         const bool build_wheel_flag = args.wheel || (!args.sdist && !args.wheel);
 
         auto cache = yv::cache::Cache::from_settings(global.no_cache, global.cache_dir);
-
-        yv::client::RegistryClientBuilder client_builder;
-        client_builder.offline(global.offline);
-        auto client = client_builder.build();
+        const auto idx_locs = build_index_locations(global.index);
+        yv::client::RegistryClient client(
+            yv::client::BaseClient{}, yv::cache::Cache(cache.root()), idx_locs);
 
         yv::dispatch::BuildDispatchConfig cfg;
-        cfg.client = client.get();
+        cfg.client = &client;
         cfg.cache = &cache;
         cfg.interpreter = select_interpreter(args.python);
         if (cfg.interpreter.has_value()) {
             cfg.python_executable = cfg.interpreter->sys_executable;
         }
-        cfg.index_locations = build_index_locations(global.index);
+        cfg.index_locations = idx_locs;
         cfg.config_settings = parse_config_settings(args.config_setting);
         if (args.no_build_isolation || global.resolver.no_build_isolation) {
             cfg.build_isolation = yv::types::BuildIsolation::shared();

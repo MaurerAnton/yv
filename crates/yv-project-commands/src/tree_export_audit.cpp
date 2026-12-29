@@ -40,10 +40,6 @@ yv::lock_ops::LockOutcome load_or_lock_for_inspection(
     auto target = yv::lock_ops::discover_lock_target(work_dir, script_opt);
     auto interp = detail::select_base_interpreter(python_opt, target.root_dir);
     auto cache = yv::cache::Cache::from_settings(global.no_cache, global.cache_dir);
-    yv::client::RegistryClientBuilder cb;
-    cb.offline(global.offline);
-    auto client = cb.build();
-
     const yv::workspace::Workspace* ws_ptr =
         target.workspace.has_value() ? &(*target.workspace) : nullptr;
 
@@ -58,8 +54,11 @@ yv::lock_ops::LockOutcome load_or_lock_for_inspection(
     lreq.resolver_options.universal = true;
     lreq.resolver_options.marker_env = interp.markers();
 
+    yv::client::RegistryClient client(
+        yv::client::BaseClient{}, yv::cache::Cache(cache.root()), lreq.index_locations);
+
     yv::dispatch::BuildDispatchConfig dcfg;
-    dcfg.client = client.get();
+    dcfg.client = &client;
     dcfg.cache = &cache;
     dcfg.interpreter = interp;
     dcfg.python_executable = interp.sys_executable;

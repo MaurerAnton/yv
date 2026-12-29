@@ -45,60 +45,69 @@ inline fs::path effective_project_dir(const yv::cli::GlobalArgs& global, const f
 inline yv::dist::IndexLocations build_index_locations(
     const yv::cli::IndexArgs& idx_args,
     const yv::workspace::Workspace* ws = nullptr) {
-    std::vector<yv::dist::Index> indexes;
-    bool cli_specified = false;
+    std::optional<yv::dist::Index> default_idx;
+    std::vector<yv::dist::Index> extra_indexes;
     if (!idx_args.no_index) {
         if (idx_args.index_url.has_value() && !idx_args.index_url->empty()) {
-            indexes.emplace_back(yv::dist::IndexUrl::parse(*idx_args.index_url), false, true, false);
-            cli_specified = true;
+            default_idx = yv::dist::Index(yv::dist::IndexUrl::parse(*idx_args.index_url), false, true, false);
         } else if (idx_args.default_index.has_value() && !idx_args.default_index->empty()) {
-            indexes.emplace_back(yv::dist::IndexUrl::parse(*idx_args.default_index), false, true, false);
-            cli_specified = true;
+            default_idx = yv::dist::Index(yv::dist::IndexUrl::parse(*idx_args.default_index), false, true, false);
         } else if (idx_args.index.has_value() && !idx_args.index->empty()) {
-            indexes.emplace_back(yv::dist::IndexUrl::parse(*idx_args.index), false, true, false);
-            cli_specified = true;
+            default_idx = yv::dist::Index(yv::dist::IndexUrl::parse(*idx_args.index), false, true, false);
         }
         for (const auto& extra : idx_args.extra_index_url) {
             if (!extra.empty()) {
-                indexes.emplace_back(yv::dist::IndexUrl::parse(extra), false, false, false);
+                extra_indexes.emplace_back(yv::dist::IndexUrl::parse(extra), false, false, false);
             }
         }
-        // Индексы из `[tool.uv.index]` проекта.
         if (ws != nullptr && ws->pyproject_toml().tool_uv.has_value()) {
             for (const auto& wi : ws->pyproject_toml().tool_uv->index) {
                 if (!wi.url.empty()) {
-                    indexes.emplace_back(
+                    yv::dist::Index idx(
                         yv::dist::IndexUrl::parse(wi.url), wi.explicit_index, wi.default_index, false);
-                    if (wi.default_index) cli_specified = true;
+                    if (wi.default_index && !default_idx.has_value()) {
+                        default_idx = std::move(idx);
+                    } else {
+                        extra_indexes.push_back(std::move(idx));
+                    }
                 }
             }
         }
-        if (!cli_specified && indexes.empty()) {
-            indexes.emplace_back(yv::dist::IndexUrl::pypi(), false, true, false);
+        if (!default_idx.has_value()) {
+            default_idx = yv::dist::Index(yv::dist::IndexUrl::pypi(), false, true, false);
         }
     }
 
-    std::vector<yv::dist::Index> flat;
+    std::vector<yv::dist::IndexUrl> flat;
     for (const auto& fl : idx_args.find_links) {
         if (!fl.empty()) {
-            flat.emplace_back(yv::dist::IndexUrl::parse(fl), false, false, false);
+            flat.push_back(yv::dist::IndexUrl::parse(fl));
         }
     }
-    return yv::dist::IndexLocations(std::move(indexes), std::move(flat), idx_args.no_index);
+    return yv::dist::IndexLocations(std::move(default_idx), std::move(extra_indexes), std::move(flat), idx_args.no_index);
 }
 
 /// Построить `BuildOptions` из `GlobalArgs::resolver`.
 inline yv::configuration::BuildOptions build_options_from_cli(const yv::cli::ResolverArgs& r) {
     yv::configuration::BuildOptions opts;
+    std::vector<yv::PackageName> nb_pkgs;
     for (const auto& spec : r.no_binary) {
-        if (spec == ":all:") opts.no_binary = yv::configuration::NoBinary::all();
-        else if (spec == ":none:") opts.no_binary = yv::configuration::NoBinary::none();
-        else if (auto pkg = yv::PackageName::try_parse(spec)) opts.no_binary.packages.push_back(*pkg);
+        if (spec == ":all:") opts.no_binary_mode = yv::configuration::NoBinary::all();
+        else if (spec == ":none:") opts.no_binary_mode = yv::configuration::NoBinary::none();
+        else if (auto pkg = yv::PackageName::try_parse(spec)) nb_pkgs.push_back(*pkg);
     }
+    if (!nb_pkgs.empty() && opts.no_binary_mode.is_none()) {
+        opts.no_binary_mode = yv::configuration::NoBinary::from_packages(std::move(nb_pkgs));
+    }
+
+    std::vector<yv::PackageName> nbld_pkgs;
     for (const auto& spec : r.no_build) {
-        if (spec == ":all:") opts.no_build = yv::configuration::NoBuild::all();
-        else if (spec == ":none:") opts.no_build = yv::configuration::NoBuild::none();
-        else if (auto pkg = yv::PackageName::try_parse(spec)) opts.no_build.packages.push_back(*pkg);
+        if (spec == ":all:") opts.no_build_mode = yv::configuration::NoBuild::all();
+        else if (spec == ":none:") opts.no_build_mode = yv::configuration::NoBuild::none();
+        else if (auto pkg = yv::PackageName::try_parse(spec)) nbld_pkgs.push_back(*pkg);
+    }
+    if (!nbld_pkgs.empty() && opts.no_build_mode.is_none()) {
+        opts.no_build_mode = yv::configuration::NoBuild::from_packages(std::move(nbld_pkgs));
     }
     return opts;
 }

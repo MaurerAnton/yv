@@ -32,12 +32,7 @@ namespace {
 
 /// Преобразовать `ResolutionGraph` в `yv::dist::Resolution`.
 yv::dist::Resolution resolution_from_graph(const yv::resolver::ResolutionGraph& graph) {
-    yv::dist::Resolution res;
-    for (const auto& node : graph.nodes()) {
-        if (!node.package.is_package() || !node.dist.has_value()) continue;
-        res.add_dist(node.dist->dist());
-    }
-    return res;
+    return graph.to_dist_resolution();
 }
 
 /// Загрузить `LockRequest` из флагов CLI.
@@ -70,7 +65,7 @@ yv::lock_ops::LockRequest make_lock_request(
     lreq.resolver_options.marker_env = interp.markers();
     const auto& en = exclude_newer.has_value() ? exclude_newer : global.resolver.exclude_newer;
     if (en.has_value() && !en->empty()) {
-        lreq.resolver_options.exclude_newer = yv::dist::ExcludeNewer::parse(*en);
+        lreq.resolver_options.exclude_newer = yv::dist::ExcludeNewer::parse_rfc3339(*en);
     }
     return lreq;
 }
@@ -113,10 +108,6 @@ yv::command_support::ExitStatus project_lock(
 
         auto interp = detail::select_base_interpreter(args.python, target.root_dir);
         auto cache = yv::cache::Cache::from_settings(global.no_cache, global.cache_dir);
-        yv::client::RegistryClientBuilder cb;
-        cb.offline(global.offline);
-        auto client = cb.build();
-
         const yv::workspace::Workspace* ws_ptr =
             target.workspace.has_value() ? &(*target.workspace) : nullptr;
         auto lreq = make_lock_request(
@@ -130,8 +121,11 @@ yv::command_support::ExitStatus project_lock(
             args.prerelease,
             args.exclude_newer);
 
+        yv::client::RegistryClient client(
+            yv::client::BaseClient{}, yv::cache::Cache(cache.root()), lreq.index_locations);
+
         yv::dispatch::BuildDispatchConfig dcfg;
-        dcfg.client = client.get();
+        dcfg.client = &client;
         dcfg.cache = &cache;
         dcfg.interpreter = interp;
         dcfg.python_executable = interp.sys_executable;
@@ -170,10 +164,6 @@ yv::command_support::ExitStatus project_sync(
         auto interp = detail::select_base_interpreter(args.python, target.root_dir);
         auto cache = yv::cache::Cache::from_settings(global.no_cache, global.cache_dir);
 
-        yv::client::RegistryClientBuilder cb;
-        cb.offline(global.offline);
-        auto client = cb.build();
-
         yv::lock_ops::LockMode mode = yv::lock_ops::LockMode::Normal;
         if (args.frozen) mode = yv::lock_ops::LockMode::Frozen;
         else if (args.locked) mode = yv::lock_ops::LockMode::Locked;
@@ -192,8 +182,11 @@ yv::command_support::ExitStatus project_sync(
             global.resolver.prerelease,
             global.resolver.exclude_newer);
 
+        yv::client::RegistryClient client(
+            yv::client::BaseClient{}, yv::cache::Cache(cache.root()), lreq.index_locations);
+
         yv::dispatch::BuildDispatchConfig dcfg;
-        dcfg.client = client.get();
+        dcfg.client = &client;
         dcfg.cache = &cache;
         dcfg.interpreter = interp;
         dcfg.python_executable = interp.sys_executable;
@@ -319,12 +312,11 @@ yv::command_support::ExitStatus project_run(
             std::vector<std::string> all_deps = pep723_script->metadata.dependencies;
             all_deps.insert(all_deps.end(), with_reqs.begin(), with_reqs.end());
             if (!all_deps.empty() && !args.no_sync) {
-                yv::client::RegistryClientBuilder cb;
-                cb.offline(global.offline);
-                auto client = cb.build();
                 const auto index_locations = detail::build_index_locations(global.index);
+                yv::client::RegistryClient client(
+                    yv::client::BaseClient{}, yv::cache::Cache(cache.root()), index_locations);
                 yv::dispatch::BuildDispatchConfig dcfg;
-                dcfg.client = client.get();
+                dcfg.client = &client;
                 dcfg.cache = &cache;
                 dcfg.interpreter = senv.interpreter;
                 dcfg.python_executable = senv.interpreter.sys_executable;
@@ -358,12 +350,11 @@ yv::command_support::ExitStatus project_run(
             auto eenv = yv::env_ops::get_or_init_ephemeral_environment(
                 with_reqs, base_interp, cache, args.isolated);
             if (!args.no_sync) {
-                yv::client::RegistryClientBuilder cb;
-                cb.offline(global.offline);
-                auto client = cb.build();
                 const auto index_locations = detail::build_index_locations(global.index);
+                yv::client::RegistryClient client(
+                    yv::client::BaseClient{}, yv::cache::Cache(cache.root()), index_locations);
                 yv::dispatch::BuildDispatchConfig dcfg;
-                dcfg.client = client.get();
+                dcfg.client = &client;
                 dcfg.cache = &cache;
                 dcfg.interpreter = eenv.interpreter;
                 dcfg.python_executable = eenv.interpreter.sys_executable;
@@ -419,12 +410,11 @@ yv::command_support::ExitStatus project_run(
                 if (!with_reqs.empty()) {
                     auto eenv = yv::env_ops::get_or_init_ephemeral_environment(
                         with_reqs, active_env->interpreter, cache, false);
-                    yv::client::RegistryClientBuilder cb;
-                    cb.offline(global.offline);
-                    auto client = cb.build();
                     const auto index_locations = detail::build_index_locations(global.index, &(*ws));
+                    yv::client::RegistryClient client(
+                        yv::client::BaseClient{}, yv::cache::Cache(cache.root()), index_locations);
                     yv::dispatch::BuildDispatchConfig dcfg;
-                    dcfg.client = client.get();
+                    dcfg.client = &client;
                     dcfg.cache = &cache;
                     dcfg.interpreter = eenv.interpreter;
                     dcfg.python_executable = eenv.interpreter.sys_executable;

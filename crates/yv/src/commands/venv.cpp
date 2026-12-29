@@ -72,9 +72,6 @@ yv::command_support::ExitStatus run_venv(
         yv::virtualenv::VenvCreateOptions opts;
         opts.location = target;
         opts.python_executable = interp.sys_executable;
-        opts.python_version = interp.python_version_string();
-        opts.implementation = interp.implementation_name.empty() ? "cpython" : interp.implementation_name;
-        opts.uv_version = yv::version();
         opts.system_site_packages = args.system_site_packages;
         opts.relocatable = args.relocatable;
         opts.clear = args.clear;
@@ -87,11 +84,15 @@ yv::command_support::ExitStatus run_venv(
         if (args.prompt.has_value()) {
             opts.prompt = (*args.prompt == ".")
                               ? yv::virtualenv::Prompt::current_directory_name()
-                              : yv::virtualenv::Prompt::from_string(*args.prompt);
+                              : yv::virtualenv::Prompt::static_text(*args.prompt);
         }
 
         if (printer.stderr_enabled()) {
-            err << "Using " << opts.implementation << " " << opts.python_version
+            const std::string impl =
+                interp.implementation_name.empty() ? "cpython" : interp.implementation_name;
+            const std::string ver =
+                interp.python_full_version.empty() ? interp.python_version : interp.python_full_version;
+            err << "Using " << impl << " " << ver
                 << " interpreter at: " << interp.sys_executable.string() << "\n";
             err << "Creating virtual environment at: " << target.string() << "\n";
         }

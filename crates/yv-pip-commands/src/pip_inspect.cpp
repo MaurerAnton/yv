@@ -119,13 +119,12 @@ yv::command_support::ExitStatus pip_list(
         std::map<std::string, std::string> latest_versions;
         if (args.outdated && !rows.empty()) {
             auto cache = yv::cache::Cache::from_settings(global.no_cache, global.cache_dir);
-            yv::client::RegistryClientBuilder cb;
-            cb.offline(global.offline);
-            auto client = cb.build();
             const auto index_locations = detail::build_index_locations(global.index);
+            yv::client::RegistryClient client(
+                yv::client::BaseClient{}, yv::cache::Cache(cache.root()), index_locations);
 
             yv::dispatch::BuildDispatchConfig dcfg;
-            dcfg.client = client.get();
+            dcfg.client = &client;
             dcfg.cache = &cache;
             dcfg.interpreter = env.interpreter;
             dcfg.index_locations = index_locations;
@@ -469,12 +468,12 @@ yv::command_support::ExitStatus pip_debug(
         auto env = detail::discover_pip_environment(std::nullopt, /*allow_system=*/true, work_dir);
         const auto& interp = env.interpreter;
         out << "python executable: " << interp.sys_executable.string() << "\n";
-        out << "python version: " << interp.python_version_string() << "\n";
+        out << "python version: " << (interp.python_full_version.empty() ? interp.python_version : interp.python_full_version) << "\n";
         out << "implementation: " << interp.implementation_name << "\n";
         out << "sys.prefix: " << interp.sys_prefix.string() << "\n";
         out << "site-packages: " << env.layout.scheme.purelib.string() << "\n";
         out << "os: " << interp.os_name << "\n";
-        out << "arch: " << interp.arch << "\n";
+        out << "arch: " << interp.platform_machine << "\n";
         return yv::command_support::ExitStatus::Success;
     } catch (const std::exception& e) {
         err << "error: " << e.what() << "\n";
@@ -495,13 +494,12 @@ yv::command_support::ExitStatus pip_latest(
         auto sp = env.site_packages();
         auto cache = yv::cache::Cache::from_settings(global.no_cache, global.cache_dir);
 
-        yv::client::RegistryClientBuilder cb;
-        cb.offline(global.offline);
-        auto client = cb.build();
         const auto index_locations = detail::build_index_locations(global.index);
+        yv::client::RegistryClient client(
+            yv::client::BaseClient{}, yv::cache::Cache(cache.root()), index_locations);
 
         yv::dispatch::BuildDispatchConfig dcfg;
-        dcfg.client = client.get();
+        dcfg.client = &client;
         dcfg.cache = &cache;
         dcfg.interpreter = env.interpreter;
         dcfg.index_locations = index_locations;
