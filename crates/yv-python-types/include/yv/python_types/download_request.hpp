@@ -8,6 +8,7 @@
 #include "yv/python_types/implementation.hpp"
 #include "yv/python_types/installation_key.hpp"
 #include "yv/python_types/version.hpp"
+#include "yv/python_types/version_request.hpp"
 
 #include <cstdint>
 #include <functional>
@@ -18,8 +19,6 @@
 #include <variant>
 
 namespace yv::python {
-
-struct VersionRequest;
 
 // ============================================================================
 // Ошибки

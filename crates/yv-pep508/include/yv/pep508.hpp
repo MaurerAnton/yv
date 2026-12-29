@@ -402,6 +402,8 @@ struct Requirement {
     std::string to_string() const;
 
     static Requirement parse(std::string_view s);
+
+    bool operator==(const Requirement&) const = default;
 };
 
 // ============================================================================

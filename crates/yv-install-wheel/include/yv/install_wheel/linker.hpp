@@ -61,6 +61,8 @@ struct Layout {
 
 class Locks {
 public:
+    Locks();
+
     /// Захватить мьютекс для указанного относительного пути (или корня).
     std::unique_lock<std::mutex> lock_path(const fs::path& key);
     /// Статистика количества отслеживаемых ключей.
@@ -68,7 +70,7 @@ public:
 
 private:
     struct Impl;
-    std::shared_ptr<Impl> impl_{std::make_shared<Impl>()};
+    std::shared_ptr<Impl> impl_;
 };
 
 // ============================================================================

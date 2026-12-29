@@ -1622,18 +1622,17 @@ uint64_t physical_space(const fs::path& path, std::error_code* ec) {
     // FIEMAP для подсчёта физически занимаемых экстентов, если доступно.
     int fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
     if (fd >= 0) {
-        struct {
-            struct ::fiemap fm;
-            struct ::fiemap_extent exts[32];
-        } req {};
-        req.fm.fm_start = 0;
-        req.fm.fm_length = ~0ULL;
-        req.fm.fm_extent_count = 32;
-        if (::ioctl(fd, FS_IOC_FIEMAP, &req) == 0) {
+        constexpr uint32_t kMaxExtents = 32;
+        std::vector<uint8_t> buf(sizeof(struct ::fiemap) + kMaxExtents * sizeof(struct ::fiemap_extent), 0);
+        auto* fm = reinterpret_cast<struct ::fiemap*>(buf.data());
+        fm->fm_start = 0;
+        fm->fm_length = ~0ULL;
+        fm->fm_extent_count = kMaxExtents;
+        if (::ioctl(fd, FS_IOC_FIEMAP, fm) == 0) {
             uint64_t total = 0;
             bool ok = true;
-            for (uint32_t i = 0; i < req.fm.fm_mapped_extents; ++i) {
-                uint32_t flags = req.exts[i].fe_flags;
+            for (uint32_t i = 0; i < fm->fm_mapped_extents; ++i) {
+                uint32_t flags = fm->fm_extents[i].fe_flags;
                 if (flags & (FIEMAP_EXTENT_DELALLOC | FIEMAP_EXTENT_DATA_INLINE | FIEMAP_EXTENT_SHARED)) {
                     continue;
                 }
@@ -1641,7 +1640,7 @@ uint64_t physical_space(const fs::path& path, std::error_code* ec) {
                     ok = false;
                     break;
                 }
-                total += req.exts[i].fe_length;
+                total += fm->fm_extents[i].fe_length;
             }
             ::close(fd);
             if (ok) {

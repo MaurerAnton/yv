@@ -139,7 +139,7 @@ private:
 class ExcludeNewer {
 public:
     using TimePoint = std::chrono::system_clock::time_point;
-    using PackageOverrides = std::map<yv::PackageName, TimePoint, yv::PackageName::Hash>;
+    using PackageOverrides = std::map<yv::PackageName, TimePoint>;
 
     ExcludeNewer() = default;
     explicit ExcludeNewer(TimePoint cutoff);

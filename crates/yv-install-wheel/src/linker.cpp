@@ -61,6 +61,8 @@ struct Locks::Impl {
     std::unordered_map<std::string, std::unique_ptr<std::mutex>> mutexes;
 };
 
+Locks::Locks() : impl_(std::make_shared<Impl>()) {}
+
 std::unique_lock<std::mutex> Locks::lock_path(const fs::path& key) {
     std::string k = key.lexically_normal().generic_string();
     std::mutex* target = nullptr;
